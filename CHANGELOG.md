@@ -1,3 +1,7 @@
+# Pencil Marks 1.1.1
+
+Enlarged the pen and tool icons from 21 to 32 pixels, the color swatches from 25 to 32 pixels and the check marks from 15 to 22 pixels. Button positions, touch targets, input handling and saved annotations are unchanged.
+
 # Pencil Marks 1.1.0
 
 Highlight and underline text in Markdown Reading view with Apple Pencil or a mouse. Tap a word or drag across lines, add comments, and export passages as a separate note. The source note stays unchanged.
