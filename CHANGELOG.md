@@ -1,3 +1,18 @@
+# Pencil Marks 2.0.0
+
+New highlights and underlines now change the original Markdown file. This release requires Obsidian 1.14.4 or later.
+
+- Choose from six native highlight colors. Colored underlines use inline HTML. Both remain visible when you open the note in Obsidian without Pencil Marks.
+- Before updating from 1.x, back up your notes and `.obsidian/plugins/pencil-marks/data.json`. Version 1.x cannot read the new plugin data format.
+- Previous marks stay separate until you choose “Write previous marks to this note” in the list or command palette. Conversion backs up that note first. Comments stay in plugin data and can be exported to Markdown.
+- If a selection cannot be matched safely to the source, try a smaller range of plain text.
+
+## 한국어
+
+새 형광펜과 밑줄은 원본 Markdown에 저장합니다. Obsidian 1.14.4 이상에서는 플러그인을 끈 상태에서도 표시가 보입니다.
+
+1.x에서 업데이트하기 전에 노트와 `.obsidian/plugins/pencil-marks/data.json`을 백업하세요. 이전 표시는 해당 노트의 표시 목록에서 ‘이 노트에 예전 표시 저장’ → ‘백업 후 변환’으로 옮길 수 있습니다. 메모는 플러그인에 남으며 목록에서 Markdown으로 내보낼 수 있습니다.
+
 # Pencil Marks 1.1.1
 
 Enlarged the pen and tool icons from 21 to 32 pixels, the color swatches from 25 to 32 pixels and the check marks from 15 to 22 pixels. Button positions, touch targets, input handling and saved annotations are unchanged.

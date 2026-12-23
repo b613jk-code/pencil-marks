@@ -20,6 +20,7 @@ body{margin:0; --text-normal:#2a2a2a;--background-primary:white;--background-mod
 <div id="host"><div id="root"><div class="pm-section"><p>책을 읽다 기억하고 싶은 문장이 나오면, 그 위에 가볍게 밑줄을 그어 보세요. 그 문장을 고른 이유도 짧게 남길 수 있습니다. 여백이 좁아서 줄이 바뀌어도 글자를 따라 색이 이어집니다. 마지막 구절입니다.</p></div></div></div>
 <script>
 window.onerror=(msg,url,line,col,error)=>{ document.title="ERROR "+msg+" on line "+line }
+</script><script>
 const module = {}
 function require(name) {return { getLanguage:()=>"en",Plugin:class{},Modal:class{},PluginSettingTab:class{},Notice:class{},setIcon:()=>{} } }
 \(js)
@@ -34,8 +35,12 @@ let webWindow = NSWindow(contentRect: view.frame, styleMask: [.borderless], back
 webWindow.contentView = view
 class Runner: NSObject, WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+        poll(webView)
+    }
+    func poll(_ webView: WKWebView) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
             webView.evaluateJavaScript("document.title") { result, error in
+                if (result as? String) == "" { self.poll(webView); return }
                 print((result as? String) ?? String(describing:error))
                 exit((result as? String)?.hasPrefix("PASS") == true ? 0 : 1)
             }
@@ -45,5 +50,5 @@ class Runner: NSObject, WKNavigationDelegate {
 let runner = Runner()
 view.navigationDelegate = runner
 view.loadHTMLString(html, baseURL:nil)
-DispatchQueue.main.asyncAfter(deadline: .now()+10) { print("WebKit timed out"); exit(1) }
+DispatchQueue.main.asyncAfter(deadline: .now()+18) { print("WebKit timed out"); exit(1) }
 app.run()

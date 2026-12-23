@@ -29,7 +29,7 @@ const { Plugin: ObsidianPlugin, getLanguage, MarkdownView, Modal, Notice, Settin
 // remain stable across languages, including marks created by version 1.0.
 const isKorean = /^ko(?:-|$)/i.test(getLanguage())
 const tr = (english, korean) => isKorean ? korean : english
-const COLORS = { sun: tr('Yellow', '노랑'), rose: tr('Pink', '분홍'), mint: tr('Mint', '민트'), sky: tr('Blue', '파랑'), iris: tr('Purple', '보라') }
+const COLORS = { sun: tr('Yellow', '노랑'), orange: tr('Orange', '주황'), rose: tr('Red', '빨강'), mint: tr('Green', '초록'), sky: tr('Blue', '파랑'), iris: tr('Purple', '보라') }
 const TOOLS = { highlight: tr('Highlighter', '형광펜'), underline: tr('Underline', '밑줄'), erase: tr('Eraser', '지우개') }
 const DEFAULTS = { word: true, touch: false, top: false, showButton: true, highlight: 'sun', underline: 'rose' }
 const SKIP = [
@@ -140,7 +140,7 @@ const extract = (m) => {
 
 const readData = (raw) => {
   if (raw == null) return { prefs: { ...DEFAULTS }, notes: new Map() }
-  if (raw.version !== 1 || !Array.isArray(raw.notes)) throw Error('Unsupported Pencil Marks data')
+  if (![1,2].includes(raw.version) || (raw.version === 2 && raw.format !== 'native') || !Array.isArray(raw.notes)) throw Error('Unsupported Pencil Marks data')
   const prefs = { ...DEFAULTS, ...raw.prefs }
   for (const k of ['highlight', 'underline']) {
     if (!Object.hasOwn(COLORS, prefs[k])) prefs[k] = DEFAULTS[k]
@@ -148,6 +148,9 @@ const readData = (raw) => {
   for (const pair of raw.notes) {
     if (!Array.isArray(pair) || typeof pair[0] !== 'string' || !Array.isArray(pair[1])) throw Error('Invalid note')
     for (const m of pair[1]) {
+      if (m.inline && (!Array.isArray(m.inline) || !m.inline.length || m.inline.some(r=>
+          !Number.isInteger(r.line) || r.line < 0 || !Number.isInteger(r.at) || r.at < 0 ||
+          typeof r.stamp !== 'string' || typeof r.base !== 'string' || typeof r.quote !== 'string' || !r.quote))) throw Error('Invalid inline data')
       if (!['highlight', 'underline'].includes(m.tool) || !Object.hasOwn(COLORS, m.color) ||
           typeof m.id !== 'string' || !Array.isArray(m.parts) || !m.parts.length ||
           !m.parts.every(p => Number.isInteger(p.line) && p.line >= 0 && Number.isInteger(p.size) &&
@@ -348,11 +351,238 @@ const paint = (sec, spans) => {
         continue
       }
       const ink = element(fragment, 'span', 'pm-ink', text)
-      for (const { mark } of active) ink.dataset[mark.tool] = mark.color
+      for (const { mark } of active) if (!mark.inline) ink.dataset[mark.tool] = mark.color
       ink.dataset.pmIds = active.map(s => s.mark.id).join(' ')
     }
     run.node.replaceWith(fragment)
   }
+}
+
+// The Markdown file owns the visible formatting. Plugin data holds comments,
+// previous selections and exact positions of the delimiters we can undo.
+const DOTS = { rose: '🔴', orange: '🟠', sun: '🟡', mint: '🟢', sky: '🔵', iris: '🟣' }
+const STROKES = { rose: '#e44956', orange: '#eb8424', sun: '#dfad00', mint: '#19a46d', sky: '#358be3', iris: '#975dee' }
+const unsafe = () => { throw Error('Uncertain Markdown selection') }
+const splitSource = text => text.split(/(\r?\n)/)
+const lineAt = (src, key, line) => {
+  const options = src.byFirst.get(key) || []
+  return options.includes(line) ? line : options.length === 1 ? options[0] : -1
+}
+const inlineRows = (marks, src, field) => {
+  const rows = new Map(), missing = new Set()
+  for (const mark of marks) {
+    for (const range of mark.inline || []) {
+      const line = lineAt(src, range[field], range.line)
+      if (line < 0) { missing.add(mark.id); continue }
+      if (!rows.has(line)) rows.set(line, [])
+      rows.get(line).push({ mark, range })
+    }
+  }
+  return { rows, missing }
+}
+
+// Split overlapping strokes into non-nested highlights. An underline may
+// share a highlight. No markers straddle Markdown lines or link boundaries.
+const fragments = items => {
+  const cuts = [...new Set(items.flatMap(({ range: r }) => [r.at, r.at + r.quote.length]))].sort((a,b) => a-b)
+  const result = []
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i-1], b = cuts[i]
+    let high, under, quote
+    for (const { mark, range: r } of items) {
+      if (r.at > a || r.at + r.quote.length < b) continue
+      const piece = r.quote.slice(a-r.at,b-r.at)
+      if (quote != null && quote !== piece) unsafe()
+      quote = piece
+      if (mark.tool === 'highlight') high = mark.color
+      else under = mark.color
+    }
+    if (!quote?.trim()) continue
+    const raw = quote.trim()
+    let value = raw
+    if (under) value = '<u style="text-decoration-color:' + STROKES[under] + '">' + value + '</u>'
+    if (high) value = '==' + DOTS[high] + value + '=='
+    result.push({ at: a + quote.indexOf(raw), raw, value })
+  }
+  return result
+}
+const transformLine = (line, items, decoding) => {
+  let source = 0, shift = 0, result = ''
+  for (const piece of fragments(items)) {
+    const at = piece.at + shift
+    const from = decoding ? piece.value : piece.raw
+    const to = decoding ? piece.raw : piece.value
+    if (at < source || !line.startsWith(from,at)) unsafe()
+    result += line.slice(source,at) + to
+    source = at + from.length
+    if (decoding) shift += from.length - to.length
+  }
+  return result + line.slice(source)
+}
+const baseDocument = (text, marks) => {
+  const actual = sourceIndex(text)
+  const { rows, missing } = inlineRows(marks, actual, 'stamp')
+  const lines = splitSource(text)
+  for (const [line, items] of rows) {
+    try {
+      const plain = transformLine(lines[2*line],items,true)
+      if (items.some(({range}) => range.base !== fingerprint(plain))) unsafe()
+      lines[2*line] = plain
+    } catch {
+      for (const {mark} of items) missing.add(mark.id)
+    }
+  }
+  // If one line of a multi-line mark has changed elsewhere, leave all
+  // connected fragments alone. A different stroke must never erase them.
+  if (missing.size) {
+    let previous
+    do {
+      previous = missing.size
+      for (const [line, items] of rows) if (items.some(x => missing.has(x.mark.id))) {
+        for (const {mark} of items) missing.add(mark.id)
+        lines[2*line] = actual.lines[line]
+      }
+    } while (missing.size !== previous)
+  }
+  const src = sourceIndex(lines.join(''))
+  src.missing = missing
+  src.rawLines = lines
+  return src
+}
+
+const blockedLines = lines => {
+  const locked = new Set()
+  let fence = '', block = ''
+  for (let n = 0; n < lines.length; n++) {
+    const s = lines[n].trim()
+    if (block) {
+      locked.add(n)
+      if (block === '---' ? /^(?:---|\.\.\.)$/.test(s) : s.includes(block)) block = ''
+      continue
+    }
+    if (fence) {
+      locked.add(n)
+      if (s.startsWith(fence) && !s.split(fence[0]).join('')) fence = ''
+      continue
+    }
+    if (n === 0 && s === '---') block = '---'
+    else if (/^(?:~{3,}|\x60{3,})/.test(s)) fence = s.match(/^(?:~+|\x60+)/)[0]
+    else if (s.startsWith('$$') && !s.slice(2).includes('$$')) block = '$$'
+    else if (s.includes('<!--') && !s.includes('-->')) block = '-->'
+    else if (s.split('%%').length % 2 === 0) block = '%%'
+    if (block || fence || /^(?: {4}|\t)/.test(lines[n])) locked.add(n)
+  }
+  return locked
+}
+
+// A small, conservative map from rendered text to Markdown. Structural
+// prefixes and delimiters stay in place, and whole links remain intact.
+const project = (src, first, size) => {
+  let text = ''
+  const runs = []
+  const emit = (line, at, raw, visible = raw, kind = 'text') => {
+    if (!visible) return
+    runs.push({ line, at, raw, kind, start:text.length, end:text.length + visible.length })
+    text += visible
+  }
+  for (let n=first; n<first+size; n++) {
+    const s = src.lines[n]
+    if (s == null || !s.trim()) continue
+    const prefix = s.match(/^ {0,3}(?:> *)*(?:(?:#{1,6}|[-+*]|\d+[.)])[ \t]+)?(?:\[[ xX-]\][ \t]+)?/)[0]
+    if (text) text += '\n'
+    let at = prefix.length
+    const tokens = /!?\[\[[^\]\n]+\]\]|!?\[[^[\]\n]*\]\([^()\n]*\)|\x60+[^\x60\n]*\x60+|==(?:🔴|🟠|🟡|🟢|🔵|🟣)?[^=\n]+==|<u(?:\s[^>]*)?>[^<]*<\/u>|<[^>\n]+>|\$[^$\n]+\$|%%.*?%%|(?:https?:\/\/|www\.)\S+|\\.|&(?:#\d+|#x[\da-f]+|\w+);|[*~_]+|[|=[\]<>#\x60^$]|%%/giu
+    tokens.lastIndex = at
+    let m
+    while ((m = tokens.exec(s))) {
+      emit(n, at, s.slice(at,m.index))
+      const t = m[0]
+      at = m.index+t.length
+      if (t.startsWith('[[')) emit(n,m.index,t,t.slice(2,-2).split('|').pop(),'link')
+      else if (t.startsWith('[') && t.includes('](')) emit(n,m.index,t,t.slice(1,t.indexOf('](')),'link')
+      else if (t.startsWith('==')) emit(n,m.index,t,t.slice(2,-2).replace(/^(?:🔴|🟠|🟡|🟢|🔵|🟣)/u,''),'protected')
+      else if (t.startsWith('<u') && t.endsWith('</u>')) emit(n,m.index,t,t.slice(t.indexOf('>')+1,-4),'protected')
+      else if (/^[*~_]+$/.test(t)) { /* emphasis delimiters */ }
+      else if (/^(?:!\[|\x60|%%|\$[^$]+\$)/.test(t)) { /* not selectable */ }
+      else emit(n,m.index,t,t.startsWith('\\') ? t.slice(1) : t,'protected')
+    }
+    emit(n, at, s.slice(at))
+  }
+  return { text, runs }
+}
+const bind = (src, mark, sections, locked) => {
+  const ranges = []
+  for (const [i, part] of mark.parts.entries()) {
+    const line = locate(src,part)
+    if (line < 0 || blockKey(src,line,part.size) !== part.block) unsafe()
+    const projected = project(src,line,part.size)
+    const visible = sections?.[i]?.sec.text
+    // List and quote nodes can contribute a leading/trailing newline.
+    // Only discount boundary whitespace, never internal words or punctuation.
+    const leading = s => s.length - s.trimStart().length
+    if (visible != null && projected.text.trim() !== visible.trim()) unsafe()
+    const extra = visible != null ? leading(visible)-leading(projected.text)
+      : part.at === part.left.length ? leading(part.left)-leading(projected.text) : 0
+    const start = part.at-extra, end = start+part.quote.length
+    const left = projected.text.slice(0,start), right = projected.text.slice(end)
+    if (start < 0 || projected.text.slice(start,end) !== part.quote ||
+        !(left.endsWith(part.left) || left.trimStart() === part.left.trimStart()) ||
+        !(right.startsWith(part.right) || right.trimEnd() === part.right.trimEnd())) unsafe()
+    const before = ranges.length
+    for (const run of projected.runs) {
+      const lo = Math.max(start,run.start), hi = Math.min(end,run.end)
+      if (lo >= hi) continue
+      if (locked.has(run.line) || run.kind === 'protected') unsafe()
+      if (run.kind === 'link' && (lo !== run.start || hi !== run.end)) unsafe()
+      const selected = run.kind === 'link' ? run.raw : run.raw.slice(lo-run.start,hi-run.start)
+      const quote = selected.trim()
+      if (!quote) continue
+      const at = run.at + (lo-run.start) + selected.indexOf(quote)
+      const original = src.lines[run.line]
+      if (original[at-1] === '=' || original[at+quote.length] === '=' ||
+          /(?:^|\s)[#^][\p{L}\p{N}/_-]*$/u.test(original.slice(0,at)) ||
+          original.includes('%%') || original.includes('<!--') || original.includes('==') && /==[^=]*$/.test(original.slice(0,at)) && original.slice(0,at).split('==').length%2===0) unsafe()
+      ranges.push({line: run.line, at, quote, base:fingerprint(original)})
+    }
+    if (ranges.length === before) unsafe()
+  }
+  return ranges
+}
+
+// Re-encode only after the exact old wrappers and the base text both match.
+// Keep CRLF, blank lines, trailing whitespace and all untouched bytes.
+const rewrite = (text, previous, next, sections) => {
+  const src = baseDocument(text,previous)
+  const locked = blockedLines(src.lines)
+  const inactive = src.missing
+  for (const m of previous) {
+    if (inactive.has(m.id) && !next.some(x=>x === m)) unsafe()
+  }
+  const planned = next.map(m => {
+    if (!m.inline || m.inline.length) return m
+    return { ...m, inline:bind(src,m,sections,locked) }
+  })
+  const { rows, missing } = inlineRows(planned.filter(m=>!inactive.has(m.id)),src,'base')
+  if (missing.size) unsafe()
+  const result = src.rawLines.slice()
+  const updated = new Map()
+  for (const [line, items] of rows) {
+    if (locked.has(line)) unsafe()
+    const original = src.lines[line]
+    for (const {range:r} of items) if (!original.startsWith(r.quote,r.at)) unsafe()
+    const content = transformLine(original,items,false)
+    result[2*line] = content
+    const stamp = fingerprint(content)
+    for (const {range} of items) updated.set(range,{...range,line,stamp})
+  }
+  const marks = planned.map(m => !m.inline || inactive.has(m.id) ? m : {
+    ...m, inline:m.inline.map(r=>updated.get(r))
+  })
+  const value = result.join('')
+  const check = baseDocument(value,marks)
+  if (check.rawLines.join('') !== src.rawLines.join('') ||
+      marks.some(m=>m.inline && !inactive.has(m.id) && check.missing.has(m.id))) unsafe()
+  return {value,marks}
 }
 
 class ReadingPane {
@@ -437,13 +667,14 @@ class ReadingPane {
   source(text) {
     if (!this.src || text !== this.raw) {
       this.raw = text
-      this.src = sourceIndex(text)
+      this.src = baseDocument(text,this.marks)
       this.grouped = null
       this.cache = new WeakMap()
     }
     if (!this.grouped) {
       this.grouped = new Map()
       for (const mark of this.marks) for (const part of mark.parts) {
+        if (this.src.missing.has(mark.id)) continue
         const line = locate(this.src, part)
         if (line < 0) continue
         if (!this.grouped.has(line)) this.grouped.set(line, [])
@@ -490,6 +721,7 @@ class ReadingPane {
   refresh() {
     this.cancel()
     this.cache = new WeakMap()
+    this.src = null
     this.grouped = null
     this.updateToolbar()
     this.render()
@@ -640,17 +872,17 @@ class ReadingPane {
       return
     }
     if (s.tool === 'erase') {
-      if (s.remove.size) this.plugin.change(this.path, this.marks.filter(m => !s.remove.has(m.id)))
+      if (s.remove.size) void this.plugin.change(this.path, this.marks.filter(m => !s.remove.has(m.id)))
       return
     }
     const parts = s.parts.map(p => anchor(p.sec, p.start, p.end, s.src))
     const same = this.marks.find(m => m.tool === s.tool && m.parts.length === parts.length &&
       m.parts.every((p, i) => locate(s.src, p) === parts[i].line && p.at === parts[i].at && p.quote === parts[i].quote))
     if (same) {
-      if (same.color !== s.color) this.plugin.edit(this.path, same.id, { color: s.color })
+      if (!same.inline || same.color !== s.color) void this.plugin.change(this.path, this.marks.map(m => m === same ? { ...same, color: s.color, inline: same.inline || [] } : m), s.parts)
       return
     }
-    this.plugin.change(this.path, [...this.marks, { id: id(), parts, tool: s.tool, color: s.color, memo: '' }])
+    void this.plugin.change(this.path, [...this.marks, { id: id(), parts, tool: s.tool, color: s.color, memo: '', inline: [] }], s.parts)
   }
 
   cancel() {
@@ -698,7 +930,7 @@ class ReadingPane {
     button(actions, tr('Close pen tools', '펜 도구 닫기'), 'x', () => this.toggle(false))
     const resize = new this.win.ResizeObserver(() => {
       const width = this.host.clientWidth
-      this.dock.classList.toggle('pm-small', width < 645)
+      this.dock.classList.toggle('pm-small', width < 675)
       this.dock.classList.toggle('pm-tiny', width < 395)
     })
     resize.observe(this.host)
@@ -729,8 +961,8 @@ class ReadingPane {
     this.updateToolbar()
     if (active && !this.plugin.hinted) {
       this.plugin.hinted = true
-      new Notice(this.prefs.touch ? tr('Finger marking is on. Close the toolbar to scroll.', '손가락으로 표시합니다. 스크롤하려면 ×로 도구를 닫으세요.') :
-        tr('Drag the pen across a passage or tap a word. Scroll with a finger.', '펜으로 구절을 긋거나 단어를 톡 찍으세요. 손가락으로 스크롤할 수 있습니다.'), 3500)
+      new Notice(this.prefs.touch ? tr('Marks change the Markdown note. Close the toolbar to scroll.', '손가락 표시도 원문에 저장됩니다. 스크롤하려면 ×로 도구를 닫으세요.') :
+        tr('Marks are written to this Markdown note. Drag or tap with the pen and scroll with a finger.', '표시를 원본 Markdown에 저장합니다. 펜으로 표시하고 손가락으로 스크롤하세요.'), 3500)
     }
   }
 
@@ -793,7 +1025,7 @@ const optionRows = [
   ['touch', tr('Mark with a finger', '손가락으로도 표시'), tr('Use this if your pen acts like a finger. Close the toolbar to scroll.', '펜을 인식하지 못할 때 켜세요. 이때는 ×로 도구를 닫고 스크롤합니다.')],
   ['showButton', tr('Show pen button in Reading view', '읽기 화면에 펜 버튼 표시'), tr('You can still open the tools from the command palette when the button is hidden.', '버튼을 숨겨도 명령어 팔레트에서 펜 도구를 열 수 있습니다.')],
 ]
-const backupAdvice = tr('Marks and comments are stored in the plugin’s data.json file. Back it up before switching devices or uninstalling.', '표시와 메모는 원문과 별도로 플러그인의 data.json에 저장됩니다. 기기를 옮기거나 플러그인을 삭제하기 전에 이 파일을 백업하세요.')
+const backupAdvice = tr('New highlights and underlines are written to the original Markdown file. Comments and previous local marks still need data.json. Back it up before uninstalling.', '새 형광펜과 밑줄은 원본 Markdown에 저장됩니다. 메모와 변환 전 표시는 data.json에 있으므로 삭제 전 백업하세요.')
 
 const options = (plugin, el) => {
   for (const [key, name, desc] of optionRows) {
@@ -813,11 +1045,6 @@ class SettingsTab extends PluginSettingTab {
   }
   getControlValue(key) { return this.owner.prefs[key] }
   setControlValue(key, value) { this.owner.option(key, value) }
-  // Obsidian versions before 1.13 render the settings tab imperatively.
-  display() {
-    this.containerEl.replaceChildren()
-    options(this.owner, this.containerEl)
-  }
 }
 
 class Preferences extends Modal {
@@ -858,13 +1085,19 @@ class MarkList extends Modal {
       try { await this.plugin.exportNote(pane) }
       finally { save.disabled = false }
     }, 'pm-primary')
+    if (pane.marks.some(m=>!m.inline)) {
+      button(root,tr('Write previous marks to this note','이 노트에 예전 표시 저장'),null,()=>{
+        this.close()
+        this.plugin.migrate(pane)
+      },'pm-text')
+    }
     for (const m of ordered(pane.marks, pane.src)) {
       const row = element(root, 'div', 'pm-row')
       const body = element(row, 'div', 'pm-row-main')
       const label = element(body, 'div', 'pm-caption')
       const dot = element(label, 'span', 'pm-dot')
       dot.dataset.swatch = m.color
-      element(label, 'span', '', COLORS[m.color] + ' ' + TOOLS[m.tool])
+      element(label, 'span', '', COLORS[m.color] + ' ' + TOOLS[m.tool] + (m.inline ? '' : tr(' · Local',' · 변환 전')))
       const jump = button(body, tr('Jump to passage', '본문으로 이동'), null, () => {
         this.close()
         pane.win.setTimeout(() => pane.jump(m), 80)
@@ -892,13 +1125,13 @@ class MarkList extends Modal {
     field.placeholder = tr('Add a comment about this passage', '이 구절에 메모 남기기')
     field.value = m.memo || ''
     const footer = element(root, 'div', 'pm-footer')
-    button(footer, tr('Delete mark', '이 표시 삭제'), 'trash-2', () => {
-      if (this.pane.valid) this.plugin.change(this.pane.path, this.pane.marks.filter(v => v.id !== m.id))
+    button(footer, tr('Delete mark', '이 표시 삭제'), 'trash-2', async () => {
+      if (this.pane.valid) await this.plugin.change(this.pane.path, this.pane.marks.filter(v => v.id !== m.id))
       this.showList()
     }, 'pm-delete')
     button(footer, tr('Cancel', '취소'), null, () => this.showList(), 'pm-text')
-    button(footer, tr('Save', '저장'), null, () => {
-      if (this.pane.valid) this.plugin.edit(this.pane.path, m.id, { color, memo: field.value.trim() })
+    button(footer, tr('Save', '저장'), null, async () => {
+      if (this.pane.valid) await this.plugin.edit(this.pane.path, m.id, { color, memo: field.value.trim() })
       this.showList()
     }, 'pm-primary')
   }
@@ -934,6 +1167,7 @@ module.exports = class PencilMarks extends ObsidianPlugin {
 
     this.addCommand({ id: 'toggle-marks', name: tr('Toggle pen tools', '펜 도구 열기 또는 닫기'), callback: () => this.open('toggle') })
     this.addCommand({ id: 'show-marks', name: tr('Show marked passages', '표시한 구절 모아 보기'), callback: () => this.open('list') })
+    this.addCommand({ id:'write-previous', name:tr('Write previous marks to this note','이 노트에 예전 표시 저장'), callback:()=>this.open('migrate') })
     this.addRibbonIcon('pen-line', tr('Toggle pen tools', '펜 도구 열기 또는 닫기'), () => this.open('toggle'))
     this.addSettingTab(new SettingsTab(this))
     const ws = this.app.workspace
@@ -988,6 +1222,7 @@ module.exports = class PencilMarks extends ObsidianPlugin {
     const pane = this.panes.get(view.leaf.view)
     if (!pane) { new Notice(tr('Open the pen tools in Reading view.', '읽기 보기에서 펜 도구를 열어 주세요.')); return }
     if (action === 'list') pane.list()
+    else if (action === 'migrate') this.migrate(pane)
     else pane.toggle(!pane.active)
   }
 
@@ -997,28 +1232,117 @@ module.exports = class PencilMarks extends ObsidianPlugin {
     this.persist()
   }
 
-  change(path, marks) {
-    let h = this.histories.get(path)
-    if (!h) this.histories.set(path, h = { past: [], future: [] })
-    h.past.push(this.notes.get(path) || [])
-    if (h.past.length > 50) h.past.shift()
-    h.future = []
-    this.replace(path, marks)
+  change(path, marks, selectionParts, backup = false) {
+    return this.applyChange(path,marks,null,selectionParts,backup)
   }
 
   edit(path, id, update) {
     const marks = this.notes.get(path) || []
-    this.change(path, marks.map(m => m.id === id ? { ...m, ...update } : m))
+    return this.change(path, marks.map(m => m.id === id ? { ...m, ...update } : m))
   }
 
   travel(path, redo) {
-    const h = this.histories.get(path)
-    if (!h) return
-    const from = redo ? h.future : h.past, to = redo ? h.past : h.future
-    if (!from.length) return
-    to.push(this.notes.get(path) || [])
-    this.replace(path, from.pop())
+    const history = this.histories.get(path)
+    if (!history) return
+    const from = redo ? history.future : history.past
+    if (from.length) return this.applyChange(path,from[from.length-1],redo)
   }
+
+  async applyChange(path, next, redo, selectionParts, backup) {
+    if (this.writing) {
+      new Notice(tr('Saving the previous mark. Try again in a moment.', '앞선 표시를 저장하고 있습니다. 잠시 후 다시 시도하세요.'))
+      return false
+    }
+    const old = this.notes.get(path)
+    const current = old || []
+    const native = current.some(m=>m.inline) || next.some(m=>m.inline)
+    let saved = next
+    const record = () => {
+      let h = this.histories.get(path)
+      if (!h) this.histories.set(path, h = { past: [], future: [] })
+      if (redo == null) {
+        h.past.push(current)
+        if (h.past.length > 50) h.past.shift()
+        h.future = []
+      } else {
+        const from = redo ? h.future : h.past, to = redo ? h.past : h.future
+        from.pop()
+        to.push(current)
+      }
+      this.replace(path,saved)
+    }
+    if (!native) { record(); return true }
+    const pane = [...this.panes.values()].find(p=>p.path===path && p.valid)
+    const file = pane?.view.file
+    const vault = this.app.vault
+    this.writing = true
+    let problem = 'source'
+    try {
+      if (!file || !this.loaded || file.extension !== 'md') unsafe()
+      const shown = pane.blocks()[0]?.info.text
+      const original = await vault.read(file)
+      const normalized = original.replace(/\r\n/g,'\n')
+      if (!shown || shown.replace(/\r\n/g,'\n') !== normalized) unsafe()
+      const checkCurrent = () => {
+        if (!this.loaded || !pane.valid || file.path !== path || old !== this.notes.get(path)) unsafe()
+      }
+      checkCurrent()
+      problem = 'mapping'
+      const plan = rewrite(original,current,next,selectionParts)
+      saved = plan.marks
+      problem = 'source'
+      if (plan.value !== original) {
+        if (backup) {
+          const base = path.slice(0,-3) + ' - ' + tr('Before Pencil Marks','표시 변환 전')
+          let dest = base + '.md', n = 2
+          while (vault.getAbstractFileByPath(dest)) dest = base + ' ' + n++ + '.md'
+          await vault.create(dest,original)
+          new Notice(tr('Backup created', '원본 백업을 만들었습니다') + ' · ' + dest)
+        }
+        await vault.process(file, raw => {
+          checkCurrent()
+          if (raw !== original) unsafe()
+          return plan.value
+        })
+      }
+      record()
+      await this.saving
+      return true
+    } catch (error) {
+      console.error('Pencil Marks write stopped',error)
+      new Notice(problem === 'mapping'
+        ? tr('Could not match this passage safely. Try plain text without links or existing formatting.', '표시 위치를 안전하게 찾지 못했습니다. 링크나 기존 서식을 피해서 선택해 주세요.')
+        : tr('Could not update this note. Check for other edits and reopen it.', '노트를 갱신하지 못했습니다. 다른 편집이나 동기화가 끝난 뒤 다시 열어 주세요.'),6500)
+      return false
+    } finally {
+      this.writing = false
+    }
+  }
+
+  migrate(pane) {
+    if (!pane.valid || !pane.marks.some(m=>!m.inline)) {
+      new Notice(tr('There are no local marks to convert in this note.', '이 노트에 변환할 예전 표시가 없습니다.'))
+      return
+    }
+    const note = pane.view.file
+    const snapshot = pane.marks
+    const modal = new Modal(this.app)
+    modal.titleEl.textContent = tr('Write previous marks to Markdown?', '예전 표시를 원문에 저장할까요?')
+    element(modal.contentEl,'p','pm-info',note.path)
+    element(modal.contentEl,'p','pm-info',tr(
+      'A backup of this note will be saved beside it. Comments stay in Pencil Marks. No other notes are converted.',
+      '이 노트만 변환하고 같은 폴더에 원문 백업을 만듭니다. 메모는 Pencil Marks에 남습니다.'))
+    const footer = element(modal.contentEl,'div','pm-footer')
+    button(footer,tr('Cancel','취소'),null,()=>modal.close(),'pm-text')
+    button(footer,tr('Back up and convert','백업 후 변환'),null,async()=>{
+      modal.close()
+      if (!pane.valid || note !== pane.view.file || snapshot !== pane.marks) return
+      const ok = await this.change(pane.path,snapshot.map(m=>m.inline?m:{...m,inline:[]}),null,true)
+      if (ok) new Notice(tr('Saved previous marks to this note.', '예전 표시를 이 노트에 저장했습니다.'))
+    },'pm-primary')
+    modal.open()
+  }
+
 
   replace(path, marks) {
     if (marks.length) this.notes.set(path, marks)
@@ -1058,7 +1382,7 @@ module.exports = class PencilMarks extends ObsidianPlugin {
     const flush = async () => {
       while (this.dirty) {
         this.dirty = false
-        const snapshot = { version: 1, prefs: { ...this.prefs }, notes: [...this.notes] }
+        const snapshot = { version: 2, format: 'native', prefs: { ...this.prefs }, notes: [...this.notes] }
         try {
           await this.saveData(snapshot)
         } catch (error) {

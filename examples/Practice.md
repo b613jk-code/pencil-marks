@@ -1,6 +1,6 @@
 # Reading with Pencil Marks
 
-Enable Pencil Marks in Settings → Community plugins. Open this note in Reading view and tap the pen button at the bottom right.
+Version 2.0 writes highlights and underlines to this Markdown note. Enable Pencil Marks in Settings → Community plugins. Open this note in Reading view and tap the pen button at the bottom right.
 
 ## Tap one word
 

@@ -12,11 +12,17 @@ async function verify() {
   assert(block.text==='첫째\n둘째 링크까지\n셋째','hard break and links')
   const path = 'Sample.md'
   const p = new module.exports()
-  const view = {file:{path}, contentEl:host, previewMode:{containerEl:root},getMode:()=>'preview'}
+  let body=text
+  p.loaded=true
+  p.app={vault:{
+    read: async()=>body,
+    process: async(_,transform)=>{body=transform(body);return body}
+  }}
+  const view = {file:{path,extension:'md'}, contentEl:host, previewMode:{containerEl:root},getMode:()=>'preview'}
   Object.assign(p, readData(null))
   p.saveData = async snapshot=> {p.snapshot=snapshot}
   p.histories = new Map()
-  p.contexts = new WeakMap([[el,{sourcePath:path, getSectionInfo:()=>({lineStart:0,lineEnd:0,text})}]])
+  p.contexts = new WeakMap([[el,{sourcePath:path, getSectionInfo:()=>({lineStart:0,lineEnd:0,text:body})}]])
   const pane = new ReadingPane(p,view)
   p.panes = new Map([[view,pane]])
   const firstText = () => root.querySelector('p').firstChild
@@ -29,9 +35,10 @@ async function verify() {
     bubbles:true, cancelable:true, pointerId:17, pointerType:kind, isPrimary:true, ...at
   }))
   const delay = ms => new Promise(r=>setTimeout(r,ms))
+  const settled=async()=>{for(let i=0;i<40&&p.writing;i++) await delay(2);assert(!p.writing,'pending')}
   pane.toggle(true)
   const widths = []
-  for (const w of [820,540,375]) {
+  for (const w of [820,768,675,674,540,395,375,320]) {
     host.style.width = w+'px'
     await delay(60)
     const actual=pane.bar.getBoundingClientRect().width
@@ -44,11 +51,14 @@ async function verify() {
     assert(pane.stroke,'no pen down')
     fire('move',end)
     fire('up',end)
+    await settled()
     const saved = pane.marks[0]?.parts[0]?.quote
     const expected = text.slice(text.indexOf('기억하고'),text.indexOf('마지막')+3)
     assert(saved===expected,'multi-line selection '+JSON.stringify(saved)+' vs '+expected)
     assert(root.querySelector('.pm-ink').textContent===expected,'paint')
-    p.travel(path,false)
+    assert(body.includes('==🟡'+expected+'=='),'native document')
+    await p.travel(path,false)
+    assert(body===text,'source restored')
     assert(el.textContent===text && !el.querySelector('.pm-ink'),'undo')
   }
   const touch = (type,touchType,pos) => {
@@ -62,19 +72,22 @@ async function verify() {
   assert(touch('start','stylus',a),'stylus not detected')
   touch('move','stylus',b)
   touch('end','stylus',b)
+  await settled()
   assert(pane.marks[0].parts[0].quote==='책을 읽다','fallback')
-  p.travel(path,false)
+  await p.travel(path,false)
   p.option('touch',true)
   p.option('word',false)
   fire('down',point(0),'touch')
   fire('up',point(3),'touch')
+  await settled()
   assert(pane.marks[0].parts[0].quote==='책을 읽','character selection')
   const saved = pane.marks[0]
-  p.change(path,[saved,{...saved,tool:'underline',id:'second',color:'sky'}])
-  assert(root.querySelector('.pm-ink[data-highlight=sun][data-underline=sky]'),'overlap')
+  await p.change(path,[saved,{...saved,tool:'underline',id:'second',color:'sky'}])
+  assert(body.includes('==🟡<u style=')&&body.includes('</u>=='),'overlap')
   pane.tools.erase.click()
   fire('down',a)
   fire('up',a)
+  await settled()
   assert(pane.marks.length===1 && pane.marks[0].id===saved.id,'erase upper layer only')
   pane.destroy()
   assert(!root.querySelector('.pm-ink')&& el.textContent===text,'unload cleanup')
