@@ -1,0 +1,13 @@
+.DS_Store
+.env*
+*.pem
+*.key
+*.log
+*.zip
+*.bundle
+data.json
+.obsidian/
+node_modules/
+dist/
+coverage/
+test-vault/
