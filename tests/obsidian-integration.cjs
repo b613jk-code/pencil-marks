@@ -44,7 +44,8 @@ module.exports=class Check extends Plugin{
       await until(()=>!p.writing,label+' write')
       const body=await read()
       await until(()=>pane.blocks()[0]?.info.text===body,label+' render')
-      await pause(125)
+      // Let the reading view settle between simulated pen strokes.
+      await pause(340)
       return body
     }
     const stroke=async(a,b=a,kind='pen')=>{
@@ -55,7 +56,12 @@ module.exports=class Check extends Plugin{
       for (const tip of document.querySelectorAll('.notice')) if(!tip.innerText.includes('원본 Markdown')) log(tip.innerText)
       return text
     }
+    pane.toggle(false)
+    assert.equal(getComputedStyle(pane.bar).display,'none')
+    assert(pane.launch.offsetWidth>0)
     pane.toggle(true)
+    assert.equal(getComputedStyle(pane.launch).display,'none')
+    assert(pane.bar.offsetWidth>0)
     await pause(120)
     assert.equal(await stroke(words[0],words[0],'touch'),raw)
     for(let i=0;i<6;i++){
@@ -134,11 +140,18 @@ module.exports=class Check extends Plugin{
     const quote='나침반', excerpt=sec.el.textContent
     const sig=x=>{let h=2166136261; for(let i=0;i<x.length;i++){h^=x.charCodeAt(i);h=Math.imul(h,16777619)}return x.length+'-'+(h>>>0).toString(36)}
     const legacy={tool:'highlight',color:'sun',id:'old',parts:[{line:2,size:1,first:sig(excerpt),block:sig(excerpt),at:0,quote,left:'',right:excerpt.slice(3,35)}],memo:'보존'}
-    await p.change(file.path,[legacy])
+    assert(await p.change(file.path,[{...legacy,tool:'underline',color:'sky'}]))
+    const previous=()=>pane.root.querySelector('.pm-ink[data-underline="sky"]')
+    await until(previous,'previous underline')
+    assert.match(getComputedStyle(previous()).boxShadow,/inset/)
+    assert.equal(previous().textContent,quote)
+    assert(await p.change(file.path,[legacy]))
     assert.equal(await read(),raw)
     p.migrate(pane)
-    await pause(200)
-    document.querySelector('.modal .pm-footer .pm-primary').click()
+    const confirm=()=>activeDocument.querySelector('.pm-footer .pm-primary') ||
+      document.querySelector('.pm-footer .pm-primary')
+    await until(confirm,'convert previous marks dialog')
+    confirm().click()
     await pause(350)
     const converted=await sync('migrate')
     assert(converted.includes('==🟡나침반=='))

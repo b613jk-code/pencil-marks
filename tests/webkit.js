@@ -41,12 +41,25 @@ async function verify() {
   for (const w of [820,768,675,674,540,395,375,320]) {
     host.style.width = w+'px'
     await delay(60)
+    pane.toggle(false)
+    assert(getComputedStyle(pane.bar).display==='none' && pane.launch.offsetWidth>0,'closed toolbar '+w)
+    pane.toggle(true)
+    assert(getComputedStyle(pane.launch).display==='none','hidden pen launcher '+w)
     const actual=pane.bar.getBoundingClientRect().width
     widths.push([w,actual])
     assert(actual<=w && actual>0,'toolbar '+w+' actual '+actual)
     const start = point(text.indexOf('기억하고'))
     const end = point(text.indexOf('마지막'))
     assert(end.clientY > start.clientY,'selection must wrap')
+    const line = document.createElement('span')
+    line.className = 'pm-ink'
+    line.dataset.underline = 'sky'
+    line.textContent = text
+    el.appendChild(line)
+    const style = getComputedStyle(line)
+    assert(line.getClientRects().length>1 && style.boxShadow.includes('inset') &&
+      style.boxShadow.includes('61, 155, 242'),'wrapped blue underline '+w)
+    line.remove()
     fire('down',start)
     assert(pane.stroke,'no pen down')
     fire('move',end)

@@ -1,12 +1,13 @@
 {
   "name": "pencil-marks",
   "private": true,
-  "version": "2.0.0",
+  "version": "2.0.1",
   "license": "MIT",
   "scripts": {
+    "build": "node --check main.js && node scripts/build.mjs",
     "test": "node --test tests/core.test.cjs tests/native.test.cjs",
     "lint": "eslint .",
-    "verify": "node --check main.js && npm test && npm run lint"
+    "verify": "npm run build && npm test && npm run lint"
   },
   "devDependencies": {
     "eslint": "9.39.5",

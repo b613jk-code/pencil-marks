@@ -1,3 +1,13 @@
+# Pencil Marks 2.0.1
+
+- Keep the pen button and toolbar hidden when closed, including on narrow screens. Draw previous underlines inside each line of text.
+- Add a reproducible build and GitHub provenance for all three installation files.
+- The note format, pen input and plugin data are unchanged from 2.0.0. Obsidian 1.14.4 or later is required.
+
+## 한국어
+
+좁은 화면에서도 펜 버튼과 도구 모음이 서로 겹치지 않도록 표시 규칙을 수정했습니다. 예전 밑줄은 각 줄의 안쪽에 그립니다. 설치 파일 세 개의 출처를 GitHub에서 확인할 수 있습니다. 2.0.0과 펜 조작법, 노트 문법, 저장 형식이 같습니다.
+
 # Pencil Marks 2.0.0
 
 New highlights and underlines now change the original Markdown file. This release requires Obsidian 1.14.4 or later.

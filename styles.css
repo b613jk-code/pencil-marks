@@ -17,7 +17,8 @@
 }
 .theme-dark .pm-dock { --pm-accent: #76dfc7; --pm-tint: #193d38; }
 .pm-dock.is-top { bottom: auto; top: 12px; }
-.pm-dock [hidden] { display: none !important; }
+.pm-dock > button.pm-launch[hidden],
+.pm-dock > .pm-bar[hidden] { display: none; }
 .pm-bar, .pm-dock button.pm-launch {
   pointer-events: auto;
   border: 1px solid var(--background-modifier-border);
@@ -130,13 +131,8 @@ button.pm-color:not([aria-pressed=true]) > svg { visibility: hidden; }
 .pm-ink[data-underline=mint], .pm-trace[data-underline=mint] { --pm-stroke: #19b692; }
 .pm-ink[data-underline=sky], .pm-trace[data-underline=sky] { --pm-stroke: #3d9bf2; }
 .pm-ink[data-underline=iris], .pm-trace[data-underline=iris] { --pm-stroke: #9e80f2; }
-.pm-ink[data-underline] {
-  text-decoration-line: underline;
-  text-decoration-color: var(--pm-stroke);
-  text-decoration-thickness: .12em;
-  text-underline-offset: .15em;
-  text-decoration-skip-ink: none;
-}
+/* Paint previous marks inside each line box without changing text layout. */
+.pm-ink[data-underline] { box-shadow: inset 0 -.12em 0 var(--pm-stroke); }
 .pm-trace[data-underline] { box-shadow: inset 0 -2px 0 var(--pm-stroke); }
 .pm-trace[data-erase] { background: rgb(235 89 84 / 24%); outline: 1px dashed #e75a53; }
 .pm-ink.pm-found { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }

@@ -1,6 +1,6 @@
 # Pencil Marks
 
-이전 버전과 달리 새 표시를 Markdown 원문에 기록합니다. 동기화된 MD 파일을 Obsidian 1.14.4 이상에서 열면 Pencil Marks 없이도 색상 강조와 밑줄을 볼 수 있습니다. 다른 Markdown 뷰어에서는 일부 기호나 태그가 그대로 보일 수 있습니다.
+2.0부터 새 표시를 Markdown 원문에 기록합니다. 동기화된 MD 파일을 Obsidian 1.14.4 이상에서 열면 Pencil Marks 없이도 색상 강조와 밑줄을 볼 수 있습니다. 다른 Markdown 뷰어에서는 일부 기호나 태그가 그대로 보일 수 있습니다.
 
 ## 설치 및 업데이트
 

@@ -24,4 +24,8 @@ Comments stay in the plugin data file. To share them as Markdown, export the mar
 
 The plugin is free and offline, with no telemetry, accounts, ads or automatic updates. The plugin's data.json contains plain-text note paths, quotes, nearby context, selected link markup, comments and preferences. The file may be synced by your vault provider. Manual edits to a marked line on another device can break the association with comments and eraser actions. Finish syncing before switching devices. Back up plugin data before uninstalling or reverting to the previous format.
 
-The complete source is main.js and requires no build. Run `npm ci --ignore-scripts` and `npm run verify` for checks. See [local checks](tests/README.md). Released under the [MIT License](LICENSE).
+## Verify a release
+
+Check out the release tag and run `npm run build` with Node.js 24. This checks the JavaScript syntax and version metadata, copies the three unmodified installation files to `dist/` and prints their SHA-256 hashes. Compare those hashes to the downloaded files. Starting with 2.0.1, you can also check a downloaded file with `gh attestation verify main.js --repo b613jk-code/pencil-marks`. Repeat for styles.css and manifest.json.
+
+See [local checks](tests/README.md) for automated tests and the release procedure. Released under the [MIT License](LICENSE).
