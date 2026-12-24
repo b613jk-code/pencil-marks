@@ -1,3 +1,11 @@
+# Pencil Marks 2.0.2
+
+The build now recreates both main.js and styles.css from source even when the two installation files are missing. The plugin code and stylesheet are byte-for-byte identical to 2.0.1.
+
+## 한국어
+
+두 설치 파일이 없는 환경에서도 소스만으로 main.js와 styles.css를 다시 만들 수 있습니다. 펜 조작과 노트 저장 방식은 2.0.1과 같습니다.
+
 # Pencil Marks 2.0.1
 
 - Keep the pen button and toolbar hidden when closed, including on narrow screens. Draw previous underlines inside each line of text.

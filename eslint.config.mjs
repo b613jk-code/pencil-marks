@@ -2,7 +2,8 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 import obsidianmd from 'eslint-plugin-obsidianmd'
 
 export default defineConfig([
-  globalIgnores(['node_modules', 'dist', 'tests', 'eslint.config.mjs']),
+  // Lint the assembled plugin, including the complete handwritten source.
+  globalIgnores(['node_modules', 'dist', 'src', 'tests', 'eslint.config.mjs']),
   ...obsidianmd.configs.recommended,
   {
     files: ['main.js'],

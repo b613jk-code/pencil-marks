@@ -13,7 +13,7 @@ Run from the repository root.
 
 ## Releasing
 
-1. Update manifest.json, package.json, package-lock.json, versions.json and the changelog. Run `npm run verify` in a clean checkout with development dependencies installed.
+1. Edit the inputs under src/ and update manifest.json, package.json, package-lock.json, versions.json and the changelog. Run `npm run verify` with development dependencies installed. Commit the generated main.js and styles.css alongside the sources. CI checks for drift.
 2. On GitHub, run “Verify and attest Pencil Marks” on main. Match its commit and the hashes in its job summary against your checkout and the output of `npm run build`.
 3. Tag that same commit with the manifest version without a leading v. Publish main.js, styles.css and manifest.json from dist/ as individual release files. Keep previously published releases intact.
 4. Verify each downloaded file with `gh attestation verify <file> --repo b613jk-code/pencil-marks` and check the corresponding scan in the community directory.

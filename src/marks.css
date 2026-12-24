@@ -1,0 +1,28 @@
+.pm-writing .pm-section, .pm-writing .pm-section * {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-user-drag: none;
+}
+.pm-writing .pm-section { cursor: crosshair; touch-action: pan-y pinch-zoom; }
+.pm-writing.pm-touch .pm-section, .pm-writing.pm-touch .pm-section * { touch-action: none; }
+.pm-overlay { position: fixed; z-index: 19; pointer-events: none; overflow: hidden; }
+.pm-trace { position: absolute; pointer-events: none; }
+.pm-ink[data-highlight=sun], .pm-trace[data-highlight=sun] { background-color: rgba(255, 214, 32, .49); }
+.pm-ink[data-highlight=orange], .pm-trace[data-highlight=orange] { background-color: rgba(255, 153, 50, .42); }
+.pm-ink[data-highlight=rose], .pm-trace[data-highlight=rose] { background-color: rgba(255, 95, 83, .39); }
+.pm-ink[data-highlight=mint], .pm-trace[data-highlight=mint] { background-color: rgba(70, 196, 95, .39); }
+.pm-ink[data-highlight=sky], .pm-trace[data-highlight=sky] { background-color: rgba(75, 180, 255, .39); }
+.pm-ink[data-highlight=iris], .pm-trace[data-highlight=iris] { background-color: rgba(165, 135, 255, .40); }
+.theme-dark .pm-ink[data-highlight=sun], .theme-dark .pm-trace[data-highlight=sun] { background-color: rgba(244, 193, 20, .32); }
+.pm-ink[data-underline=sun], .pm-trace[data-underline=sun] { --pm-stroke: #dfad00; }
+.pm-ink[data-underline=orange], .pm-trace[data-underline=orange] { --pm-stroke: #eb8424; }
+.pm-ink[data-underline=rose], .pm-trace[data-underline=rose] { --pm-stroke: #fc617c; }
+.pm-ink[data-underline=mint], .pm-trace[data-underline=mint] { --pm-stroke: #19b692; }
+.pm-ink[data-underline=sky], .pm-trace[data-underline=sky] { --pm-stroke: #3d9bf2; }
+.pm-ink[data-underline=iris], .pm-trace[data-underline=iris] { --pm-stroke: #9e80f2; }
+/* Paint previous marks inside each line box without changing text layout. */
+.pm-ink[data-underline] { box-shadow: inset 0 -.12em 0 var(--pm-stroke); }
+.pm-trace[data-underline] { box-shadow: inset 0 -2px 0 var(--pm-stroke); }
+.pm-trace[data-erase] { background: rgb(235 89 84 / 24%); outline: 1px dashed #e75a53; }
+.pm-ink.pm-found { outline: 2px solid var(--interactive-accent); outline-offset: 2px; }

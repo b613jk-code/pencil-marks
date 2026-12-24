@@ -26,6 +26,6 @@ The plugin is free and offline, with no telemetry, accounts, ads or automatic up
 
 ## Verify a release
 
-Check out the release tag and run `npm run build` with Node.js 24. This checks the JavaScript syntax and version metadata, copies the three unmodified installation files to `dist/` and prints their SHA-256 hashes. Compare those hashes to the downloaded files. Starting with 2.0.1, you can also check a downloaded file with `gh attestation verify main.js --repo b613jk-code/pencil-marks`. Repeat for styles.css and manifest.json.
+Check out the release tag and run `npm run build` with Node.js 24. Starting with 2.0.2 the build assembles main.js and styles.css from src/ and LICENSE. The repository includes both output files for direct installation. The build also writes all three installation files to `dist/` and prints their SHA-256 hashes. Compare those hashes to the downloaded files. Starting with 2.0.1, you can also check a downloaded file with `gh attestation verify main.js --repo b613jk-code/pencil-marks`. Repeat for styles.css and manifest.json.
 
 See [local checks](tests/README.md) for automated tests and the release procedure. Released under the [MIT License](LICENSE).
