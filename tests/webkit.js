@@ -37,6 +37,23 @@ async function verify() {
   const delay = ms => new Promise(r=>setTimeout(r,ms))
   const settled=async()=>{for(let i=0;i<40&&p.writing;i++) await delay(2);assert(!p.writing,'pending')}
   pane.toggle(true)
+  const swatches = Object.values(pane.swatches)
+  assert(swatches.length===6,'palette size')
+  const colors = new Set()
+  for (const button of swatches) {
+    button.click()
+    assert(button.getAttribute('aria-label') && !button.textContent && !button.querySelector('svg'),'plain color button')
+    const disc = button.querySelector('.pm-swatch')
+    const style = getComputedStyle(disc)
+    assert(disc.offsetWidth===32 && disc.offsetHeight===32 && style.borderRadius==='50%','round swatch')
+    colors.add(style.backgroundColor)
+    for (const other of swatches) {
+      assert((other.getAttribute('aria-pressed')==='true')===(other===button),'selected state')
+      assert((getComputedStyle(other.firstElementChild).boxShadow!=='none')===(other===button),'selection ring')
+    }
+  }
+  assert(colors.size===6 && !colors.has('rgba(0, 0, 0, 0)'),'distinct visible swatches')
+  pane.swatches.sun.click()
   const widths = []
   for (const w of [820,768,675,674,540,395,375,320]) {
     host.style.width = w+'px'
@@ -48,6 +65,7 @@ async function verify() {
     const actual=pane.bar.getBoundingClientRect().width
     widths.push([w,actual])
     assert(actual<=w && actual>0,'toolbar '+w+' actual '+actual)
+    assert(swatches.every(b=>b.offsetWidth===44 && b.offsetHeight===44),'swatch touch targets '+w)
     const start = point(text.indexOf('기억하고'))
     const end = point(text.indexOf('마지막'))
     assert(end.clientY > start.clientY,'selection must wrap')

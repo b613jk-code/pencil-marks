@@ -1,3 +1,11 @@
+# Pencil Marks 2.0.3
+
+The pen toolbar and the mark editor now show six solid circles. A ring around the selected color replaces the check mark. The 44 × 44 pixel touch targets, pen controls and note format are unchanged.
+
+## 한국어
+
+펜 도구와 표시 편집 창에서 여섯 가지 색을 동그라미로 표시합니다. 체크 표시를 없애고 선택한 색에만 테두리를 둘렀습니다. 버튼을 누르는 영역은 44 × 44픽셀로 유지했으며 펜 조작과 노트 저장 방식은 그대로입니다.
+
 # Pencil Marks 2.0.2
 
 The build now recreates both main.js and styles.css from source even when the two installation files are missing. The plugin code and stylesheet are byte-for-byte identical to 2.0.1.

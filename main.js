@@ -1012,8 +1012,12 @@ class ReadingPane {
 const makeSwatches = (el, select) => {
   const swatches = {}
   for (const [color, name] of Object.entries(COLORS)) {
-    const b = button(el, name, 'check', () => select(color), 'pm-color')
+    const b = button(el, name, null, () => select(color), 'pm-color')
     b.dataset.swatch = color
+    const disc = b.ownerDocument.createElement('span')
+    disc.className = 'pm-swatch'
+    disc.setAttribute('aria-hidden', 'true')
+    b.replaceChildren(disc)
     swatches[color] = b
   }
   return swatches
