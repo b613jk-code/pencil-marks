@@ -14,6 +14,18 @@ Open a Markdown note in Reading view and tap the pen. Use a stylus or mouse to t
 
 Highlighter strokes use [Obsidian highlight colors](https://obsidian.md/help/syntax#Highlight%20colors), for example `==🔵Reference==`. Underlines use `<u style="text-decoration-color:#358be3">Reference</u>`. Other viewers may show literal markup. Selections are split at line breaks and formatting boundaries. Unsupported or uncertain ranges, including partial links, complex formatting and changed source text, can be rejected. Manually authored highlights are edited in Obsidian.
 
+## Assign hotkeys
+
+In Settings → Hotkeys, search for `Pencil Marks`. Select + next to a command and press your preferred keys. Pencil Marks leaves shortcuts unassigned. Here are three examples for Mac.
+
+| Command | Mac example |
+| --- | --- |
+| Switch between highlighter and underline | Control + Shift + H |
+| Toggle eraser and previous tool | Control + Shift + E |
+| Toggle pen tools | Control + Shift + P |
+
+Switching tools opens the toolbar in Reading view, even from the editor. Each pen keeps its own color. Toggle the eraser again to return to the previous pen in that pane. Switching pens while erasing selects the other pen.
+
 ## Bring previous marks into a note
 
 Old annotations stay local until you choose “Write previous marks to this note” from the list or command palette. Conversion makes a backup beside the original. A failed match stops the conversion. Old pink and mint colors become red and green. Undo leaves the backup in place.

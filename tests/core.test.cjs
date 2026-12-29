@@ -5,7 +5,7 @@ const fs = require('node:fs')
 const path = require('node:path')
 const js = fs.readFileSync(path.join(__dirname, '../main.js'), 'utf8')
 const load = language => new Function('require', 'module', js + `
-return { SettingsTab, optionRows, COLORS, TOOLS, Pencil:module.exports, wordAt, glyphEdges, sourceIndex, locate, anchor, resolve,
+return { SettingsTab, ReadingPane, optionRows, COLORS, TOOLS, Pencil:module.exports, wordAt, glyphEdges, sourceIndex, locate, anchor, resolve,
   matches, readData, exportText, selection, extract, ordered }
 `)(name => {
   assert.equal(name, 'obsidian')
@@ -25,6 +25,84 @@ function plugin() {
   })
   return p
 }
+async function commandHost(api) {
+  const p = new api.Pencil()
+  const noop = () => {}
+  const commands = new Map()
+  const workspace = {on: noop, onLayoutReady: noop, getActiveViewOfType: () => workspace.current}
+  Object.assign(p, {
+    app: {workspace, vault: {on: noop}}, loadData: async () => null,
+    registerMarkdownPostProcessor: noop, registerEvent: noop, addSettingTab: noop,
+    addRibbonIcon: noop, sync: noop,
+    addCommand(command) {
+      assert(!commands.has(command.id))
+      commands.set(command.id, command)
+    }
+  })
+  await p.onload()
+  return {p, workspace, commands}
+}
+test('native hotkeys are user-assigned and the existing toolbar command keeps its ID', async () => {
+  for (const lang of ['ko', 'en']) {
+    const {commands} = await commandHost(load(lang))
+    const names = [
+      ['toggle-marks', '펜 도구 열기 또는 닫기', 'Toggle pen tools'],
+      ['toggle-highlight-underline', '형광펜과 밑줄 전환', 'Switch between highlighter and underline'],
+      ['toggle-eraser', '지우개와 이전 도구 전환', 'Toggle eraser and previous tool']
+    ]
+    for (const [id, ko, en] of names) {
+      const command = commands.get(id)
+      assert.equal(command.name, lang === 'ko' ? ko : en)
+      assert.equal(command.hotkeys, undefined)
+    }
+  }
+})
+test('pen commands enter Reading view, cancel unfinished strokes and remember the pen per pane', async () => {
+  const {p, workspace, commands} = await commandHost(lib)
+  const run = id => commands.get(id).callback()
+  const pen = () => run('toggle-highlight-underline')
+  const erase = () => run('toggle-eraser')
+  const view = {file: {path: 'First.md'}, getMode: () => 'preview'}
+  const leaf = {view}
+  view.leaf = leaf
+  const pane = () => Object.assign(Object.create(lib.ReadingPane.prototype), {
+    plugin: p, active: false, tool: 'highlight', lastPen: 'highlight', updateToolbar() {}, schedule() {}
+  })
+  const first = pane(), second = pane()
+  p.panes.set(view, first)
+  const other = {file: {path: 'Second.md'}, getMode: () => 'preview'}
+  other.leaf = {view: other}
+  p.panes.set(other, second)
+  await pen() // No Markdown view is active.
+  assert(!first.active && !second.active)
+  const state = {type: 'markdown', state: {mode: 'source', file: 'First.md'}}
+  workspace.current = {file: view.file, getMode: () => 'source', leaf}
+  leaf.getViewState = () => state
+  leaf.setViewState = async next => {
+    assert.deepEqual(next, {type: 'markdown', state: {mode: 'preview', file: 'First.md'}})
+    workspace.current = view
+  }
+  await pen()
+  assert(first.active && first.tool === 'underline')
+  let removed = false
+  first.stroke = {overlay: {remove() { removed = true }}}
+  await erase()
+  assert(removed && !first.stroke && first.tool === 'erase')
+  workspace.current = other
+  await erase()
+  await erase()
+  assert(second.active && second.tool === 'highlight')
+  workspace.current = view
+  await run('toggle-marks')
+  assert(!first.active && second.active)
+  await erase()
+  assert(first.active && first.tool === 'underline')
+  await erase()
+  await pen()
+  assert.equal(first.tool, 'highlight')
+  assert.equal(p.notes.size, 0)
+  assert.equal(p.histories.size, 0)
+})
 test('Korean, English, apostrophes, digits and punctuation', () => {
   assert.deepEqual(lib.wordAt(text, 6), [4,7])
   assert.deepEqual(lib.wordAt("It's state-of-the-art!", 11), [5,21])

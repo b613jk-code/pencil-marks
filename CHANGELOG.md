@@ -1,3 +1,11 @@
+# Pencil Marks 2.1.0
+
+Assign hotkeys in Settings → Hotkeys to switch between highlighter and underline or toggle the eraser and return to the previous pen. Each pen keeps its color. The existing toolbar command keeps its shortcut. No keys are assigned by default.
+
+## 한국어
+
+설정 → 단축키에서 Pencil Marks를 검색하면 형광펜과 밑줄을 전환하거나 지우개와 직전에 쓰던 펜을 오가는 단축키를 직접 지정할 수 있습니다. 도구마다 마지막 색을 기억합니다. 기존 펜 도구 열기·닫기 단축키는 유지되며, 새 단축키는 비워 두었습니다.
+
 # Pencil Marks 2.0.3
 
 The pen toolbar and the mark editor now show six solid circles. A ring around the selected color replaces the check mark. The 44 × 44 pixel touch targets, pen controls and note format are unchanged.

@@ -596,6 +596,7 @@ class ReadingPane {
     this.win = this.doc.defaultView
     this.abort = new this.win.AbortController()
     this.tool = 'highlight'
+    this.lastPen = this.tool
     this.active = false
     this.cache = new WeakMap()
     this.observer = new this.win.MutationObserver(records => {
@@ -908,17 +909,13 @@ class ReadingPane {
     this.tools = {}
     const pens = element(bar, 'div', 'pm-group pm-pens')
     for (const [tool, icon] of [['highlight', 'highlighter'], ['underline', 'underline'], ['erase', 'eraser']]) {
-      this.tools[tool] = button(pens, TOOLS[tool], icon, () => {
-        this.cancel()
-        this.tool = tool
-        this.updateToolbar()
-      }, 'pm-tool')
+      this.tools[tool] = button(pens, TOOLS[tool], icon, () => this.toggle(true, tool), 'pm-tool')
       this.tools[tool].dataset.tool = tool
     }
     const palette = element(bar, 'div', 'pm-group pm-colors')
     this.swatches = makeSwatches(palette, color => {
       this.cancel()
-      if (this.tool === 'erase') this.tool = this.lastPen || 'highlight'
+      if (this.tool === 'erase') this.tool = this.lastPen
       this.plugin.option(this.tool, color)
     })
     const actions = element(bar, 'div', 'pm-group pm-actions')
@@ -945,7 +942,6 @@ class ReadingPane {
     this.root.classList.toggle('pm-writing', this.active)
     this.root.classList.toggle('pm-touch', this.active && this.prefs.touch)
     for (const [name, b] of Object.entries(this.tools)) b.setAttribute('aria-pressed', String(this.tool === name))
-    if (this.tool !== 'erase') this.lastPen = this.tool
     for (const [color, b] of Object.entries(this.swatches)) {
       b.setAttribute('aria-pressed', String(color === this.prefs[this.tool]))
     }
@@ -955,8 +951,10 @@ class ReadingPane {
     this.count.textContent = this.marks.length ? String(this.marks.length) : ''
   }
 
-  toggle(active) {
+  toggle(active, tool = this.tool) {
     this.cancel()
+    this.tool = tool
+    if (tool !== 'erase') this.lastPen = tool
     this.active = active
     this.updateToolbar()
     if (active && !this.plugin.hinted) {
@@ -1044,6 +1042,7 @@ class SettingsTab extends PluginSettingTab {
   getSettingDefinitions() {
     return [
       ...optionRows.map(([key, name, desc]) => ({ name, desc, control: { type: 'toggle', key } })),
+      { name: tr('Pen hotkeys', '펜 단축키'), desc: tr('Search for Pencil Marks in Settings → Hotkeys to assign keys for switching tools and opening or closing the toolbar.', '설정 → 단축키에서 Pencil Marks를 검색하면 도구 전환과 도구 막대 열기·닫기에 원하는 키를 지정할 수 있습니다.') },
       { name: tr('Back up your marks', '표시 백업'), desc: backupAdvice }
     ]
   }
@@ -1170,6 +1169,8 @@ module.exports = class PencilMarks extends ObsidianPlugin {
     }, 100)
 
     this.addCommand({ id: 'toggle-marks', name: tr('Toggle pen tools', '펜 도구 열기 또는 닫기'), callback: () => this.open('toggle') })
+    this.addCommand({ id: 'toggle-highlight-underline', name: tr('Switch between highlighter and underline', '형광펜과 밑줄 전환'), callback: () => this.open('switch-pen') })
+    this.addCommand({ id: 'toggle-eraser', name: tr('Toggle eraser and previous tool', '지우개와 이전 도구 전환'), callback: () => this.open('eraser') })
     this.addCommand({ id: 'show-marks', name: tr('Show marked passages', '표시한 구절 모아 보기'), callback: () => this.open('list') })
     this.addCommand({ id:'write-previous', name:tr('Write previous marks to this note','이 노트에 예전 표시 저장'), callback:()=>this.open('migrate') })
     this.addRibbonIcon('pen-line', tr('Toggle pen tools', '펜 도구 열기 또는 닫기'), () => this.open('toggle'))
@@ -1227,6 +1228,8 @@ module.exports = class PencilMarks extends ObsidianPlugin {
     if (!pane) { new Notice(tr('Open the pen tools in Reading view.', '읽기 보기에서 펜 도구를 열어 주세요.')); return }
     if (action === 'list') pane.list()
     else if (action === 'migrate') this.migrate(pane)
+    else if (action === 'switch-pen') pane.toggle(true, pane.lastPen === 'highlight' ? 'underline' : 'highlight')
+    else if (action === 'eraser') pane.toggle(true, pane.tool === 'erase' ? pane.lastPen : 'erase')
     else pane.toggle(!pane.active)
   }
 
