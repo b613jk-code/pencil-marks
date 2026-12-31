@@ -106,6 +106,38 @@ test('rendered references, nested labels and objects survive both layers and a r
    assert.equal(rewrite(undo.value,undo.marks,[]).value,source)
  }
 })
+test('an empty HTML target before a note link has no label or annotation of its own',()=>{
+ for (const target of ['<a id="back13"></a>',"<a name='back13'></a>",'<A class="xref" ID="back13"></A>']) {
+   const label='〔13〕',ref='['+label+'](#note13)',before='첫 문장. 다음 문장.'
+   const source=before+target+ref
+   const text=before+label
+   const sec={text,line:0,endLine:0,links:[{start:before.length,end:text.length,target:'#note13'}]}
+   const index=sourceIndex(source)
+   assert.equal(project(index,0,1,sec).text,text)
+   for(const tool of ['underline','highlight']){
+     for(const [from,to] of [[0,5],[0,text.length],[before.length,text.length]]){
+       const mark={id:String(++seq),tool,color:'sky',inline:[],parts:[anchor(sec,from,to,index)]}
+       const saved=rewrite(source,[],[mark],[{sec}])
+       const quotes=saved.marks[0].inline.map(r=>r.quote)
+       assert.equal(quotes.includes(ref),to===text.length)
+       assert(!quotes.some(q=>q.includes(target)))
+       assert(saved.value.includes(target))
+       assert.equal(rewrite(saved.value,saved.marks,[]).value,source)
+     }
+   }
+ }
+})
+test('empty targets stay in place within a word and before several links',()=>{
+ const raw='참<a id="n"></a>조<a id="b1"></a>[1](#n)<a id="b2"></a>[2](#m)'
+ const sec={text:'참조12',line:0,endLine:0,links:[{start:2,end:3},{start:3,end:4}]}
+ const mark={id:String(++seq),tool:'highlight',color:'sky',inline:[],parts:[anchor(sec,0,4,sourceIndex(raw))]}
+ const saved=rewrite(raw,[],[mark],[{sec}])
+ assert.deepEqual(saved.marks[0].inline.map(r=>r.quote),['참','조','[1](#n)','[2](#m)'])
+ assert.equal(rewrite(saved.value,saved.marks,[]).value,raw)
+ for(const other of ['<a id="a">','<a id="a">visible</a>']){
+   assert.throws(()=>rewrite('참조'+other+'[1](#n)[2](#m)',[],[{...mark,parts:[anchor(sec,0,4,sourceIndex('참조'+other+'[1](#n)[2](#m)'))]}],[{sec}]))
+ }
+})
 test('URL padding stays in the address, not in the surrounding highlight delimiter',()=>{
  for(const tail of ['=','==','==&page=4']){
    const url='https://example.org/p?id=YWJjZA'+tail

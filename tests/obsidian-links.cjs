@@ -29,7 +29,8 @@ module.exports=class Check extends Plugin{
       ['zotero','[논문](zotero://open-pdf/library/items/ABC?page=4)'],['obsidian','[노트](obsidian://open?vault=TestVault&file=Note)'],['mailto','[이메일](mailto:person@example.org)'],['mail-angle','<person@example.org>'],['mail-plain','person@example.org'],['file','[파일](file:///tmp/My%20Paper.pdf)'],
       ['ref','[연구][id]','[id]: https://example.org/article'],['footnote','원문[^1]입니다','[^1]: 각주 내용'],['foot-inline','본문^[간단 주석]'],['bold','[제목 **강조**](https://example.org)'],['html','<a href="https://example.org/">예시</a>'],['bracket','[연구 [1]](https://example.org/)'],
       ['wiki-double','[[가|동일]]과 [[나|동일]]'],['web-kr','[링크](https://example.org)이다'],['zotero-bare','zotero://open-pdf/library/items/ABC?page=4'],['md-space','[상대경로](<my doc.pdf#page=2>)'],['web-bare-eq','https://example.org/p?id=YWJjZA=='],['embedded','![[없는노트]]'],
-      ['resolved','![['+target.basename+']]']
+      ['resolved','![['+target.basename+']]'],
+      ['return-anchor','보기.<a id="back7"></a>[〔7〕](#note7)','<a id="note7"></a>주석 [돌아가기](#back7)']
     ]
     const snapshots=[]
     const targets=el=>Array.from(el.querySelectorAll('a')).filter(a=>!a.closest('.internal-embed')).map(a=>[
@@ -42,6 +43,10 @@ module.exports=class Check extends Plugin{
       assert.equal(out.textContent,original.text,id+' visible text')
       if(name==='zotero-bare'){
         assert([...out.querySelectorAll(tag)].some(x=>x.textContent===expr),id+' whole address')
+      }else if(name==='return-anchor'){
+        const bookmark=out.querySelector('a[id="back7"]')
+        assert(bookmark && !bookmark.closest(tag),id+' target remains outside the mark')
+        assert.equal(out.querySelector(tag+' a[href="#note7"]')?.textContent,'〔7〕',id+' visible reference')
       }else if(name==='embedded'||name==='resolved'){
         const embed=out.querySelector(tag+' .internal-embed')
         assert.equal(embed?.getAttribute('src'),expr.slice(3,-2),id+' embed source')

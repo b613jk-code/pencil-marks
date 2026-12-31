@@ -1,3 +1,11 @@
+# Pencil Marks 2.1.3
+
+Fixed a problem that prevented marking any part of a paragraph when an empty HTML return anchor appeared before a footnote link. You can now mark the text alone, include the note number, or mark just the number. Both the return anchor and the link destination are preserved.
+
+## 한국어
+
+각주 번호 앞에 본문으로 돌아오기 위한 빈 HTML 태그가 있으면 문단 어디에도 표시를 저장할 수 없던 문제를 고쳤습니다. 이제 본문만 긋거나 각주 번호까지 함께 표시할 수 있습니다. 번호만 따로 표시해도 각주 링크와 돌아올 위치가 유지됩니다.
+
 # Pencil Marks 2.1.2
 
 You can now underline or highlight a sentence that contains links. Start or end a stroke inside a link to mark its whole label. For example, tapping “notes” in `[[Book|Reading notes]]` marks “Reading notes” and keeps the destination intact. Close the pen tools to follow the link.

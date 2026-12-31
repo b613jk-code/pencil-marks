@@ -626,11 +626,18 @@ const project = (src, first, size, sec) => {
         // can include markup that only the renderer knows how to remove.
         if (link && !link.object && /^[\p{L}\p{N} .-]+$/u.test(label) && shown !== label) unsafe()
         emit(n,m.index,s.slice(m.index,at),shown ?? label,'link')
-      } else if (/^<a\s/i.test(t) && link && !link.object) {
+      } else if (/^<a\s/i.test(t)) {
         const close = /<\/a\s*>/gi
         close.lastIndex = at
         const end = close.exec(s)
         if (!end || /<a\s/i.test(s.slice(at,end.index))) unsafe()
+        // An empty return target and the next visible link share a rendered
+        // offset. Leave the target in the source without consuming that label.
+        if (end.index === at && /\s(?:id|name)\s*=/i.test(t)) {
+          at = tokens.lastIndex = close.lastIndex
+          continue
+        }
+        if (!link || link.object || !/\shref\s*=/i.test(t)) unsafe()
         at = tokens.lastIndex = close.lastIndex
         emit(n,m.index,s.slice(m.index,at),shown,'link')
       } else if (/^<https?:\/\/[^<>\s]+>$/i.test(t) || (/^<[^<>\s@]+@[^<>\s@]+>$/.test(t) && shown === t.slice(1,-1))) {
