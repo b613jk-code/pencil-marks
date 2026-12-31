@@ -1,3 +1,11 @@
+# Pencil Marks 2.2.0
+
+Assign hotkeys to undo and redo changes to marks in Reading view. In Settings → Hotkeys, search for `Pencil Marks` and choose “Undo last mark change” or “Redo last mark change”. Both commands work on the active note even with the pen toolbar closed. They share the toolbar’s history of up to 50 actions per note for the current session. Both shortcuts start unassigned.
+
+## 한국어
+
+읽기 보기에서 표시 작업을 되돌리거나 다시 실행할 수 있는 단축키를 추가했습니다. 설정 → 단축키에서 `Pencil Marks`를 검색하고 ‘마지막 표시 작업 실행 취소’와 ‘마지막 표시 작업 다시 실행’에 원하는 키를 지정하세요. 도구 막대를 닫아도 현재 노트에서 사용할 수 있습니다. 도구 막대와 같은 기록을 사용하며, 이번 세션에서 노트별로 최근 50개 작업까지 기억합니다. 기본으로 지정된 키는 없습니다.
+
 # Pencil Marks 2.1.3
 
 Fixed a problem that prevented marking any part of a paragraph when an empty HTML return anchor appeared before a footnote link. You can now mark the text alone, include the note number, or mark just the number. Both the return anchor and the link destination are preserved.

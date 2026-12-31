@@ -48,7 +48,9 @@ test('native hotkeys are user-assigned and the existing toolbar command keeps it
     const names = [
       ['toggle-marks', '펜 도구 열기 또는 닫기', 'Toggle pen tools'],
       ['toggle-highlight-underline', '형광펜과 밑줄 전환', 'Switch between highlighter and underline'],
-      ['toggle-eraser', '지우개와 이전 도구 전환', 'Toggle eraser and previous tool']
+      ['toggle-eraser', '지우개와 이전 도구 전환', 'Toggle eraser and previous tool'],
+      ['undo-mark', '마지막 표시 작업 실행 취소', 'Undo last mark change'],
+      ['redo-mark', '마지막 표시 작업 다시 실행', 'Redo last mark change']
     ]
     for (const [id, ko, en] of names) {
       const command = commands.get(id)
@@ -56,6 +58,72 @@ test('native hotkeys are user-assigned and the existing toolbar command keeps it
       assert.equal(command.hotkeys, undefined)
     }
   }
+})
+test('undo and redo check the active reading pane without borrowing another note’s history', async () => {
+  const {p, workspace, commands} = await commandHost(lib)
+  p.persist = () => {}
+  const create = path => {
+    const view = {file:{path}, getMode:()=>'preview'}
+    const pane = Object.assign(Object.create(lib.ReadingPane.prototype), {
+      path, view, active:false, plugin:p, refresh() {}
+    })
+    p.panes.set(view,pane)
+    return pane
+  }
+  const a=create('A.md'), b=create('B.md')
+  const undo=commands.get('undo-mark').checkCallback
+  const redo=commands.get('redo-mark').checkCallback
+  assert.equal(undo(false),false)
+  workspace.current=a.view
+  assert.equal(undo(true),false)
+  await p.change(a.path,[mark])
+  assert.equal(undo(true),true)
+  assert.equal(redo(true),false)
+  assert.deepEqual(a.marks,[mark])
+  workspace.current=b.view
+  assert.equal(undo(false),false)
+  assert.deepEqual(a.marks,[mark])
+  workspace.current=a.view
+  assert.equal(undo(false),true)
+  assert.deepEqual(a.marks,[])
+  assert.equal(undo(false),false)
+  assert.equal(redo(true),true)
+  assert.deepEqual(a.marks,[])
+  assert.equal(redo(false),true)
+  assert.deepEqual(a.marks,[mark])
+  assert.equal(a.active,false)
+  assert.equal(redo(false),false)
+  undo(false)
+  await p.change(a.path,[{...mark,id:'new'}])
+  assert.equal(redo(false),false)
+})
+test('mark history shortcuts leave editor mode, pending strokes and writes alone', async () => {
+  const {p, workspace, commands} = await commandHost(lib)
+  const path='test.md', view={file:{path},getMode:()=>'source'}
+  const pane=Object.assign(Object.create(lib.ReadingPane.prototype),{view,path,plugin:p})
+  workspace.current=view
+  p.panes.set(view,pane)
+  p.histories.set(path,{past:[[]],future:[[mark]]})
+  p.travel=()=>assert.fail('unexpected history operation')
+  const blocked=()=>{
+    for(const id of ['undo-mark','redo-mark']){
+      assert.equal(commands.get(id).checkCallback(true),false)
+      assert.equal(commands.get(id).checkCallback(false),false)
+    }
+  }
+  blocked()
+  view.getMode=()=>'preview'
+  pane.stroke={}
+  blocked()
+  pane.stroke=null
+  p.writing=true
+  blocked()
+  p.writing=false
+  view.file.path='other.md'
+  blocked()
+  view.file.path=path
+  pane.closed=true
+  blocked()
 })
 test('pen commands enter Reading view, cancel unfinished strokes and remember the pen per pane', async () => {
   const {p, workspace, commands} = await commandHost(lib)

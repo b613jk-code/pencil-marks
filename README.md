@@ -24,13 +24,17 @@ Drag across a link to include it in a passage. Starting or ending a stroke insid
 
 ## Assign hotkeys
 
-In Settings → Hotkeys, search for `Pencil Marks`. Select + next to a command and press your preferred keys. Pencil Marks leaves shortcuts unassigned. Here are three examples for Mac.
+In Settings → Hotkeys, search for `Pencil Marks`. Select + next to a command and press your preferred keys. Pencil Marks leaves shortcuts unassigned. Here are examples for Mac.
 
 | Command | Mac example |
 | --- | --- |
 | Switch between highlighter and underline | Control + Shift + H |
 | Toggle eraser and previous tool | Control + Shift + E |
 | Toggle pen tools | Control + Shift + P |
+| Undo last mark change | Control + Shift + Z |
+| Redo last mark change | Control + Shift + Y |
+
+Undo and redo work on the active note in Reading view, even with the toolbar closed. For example, undo restores a mark you just erased. Redo erases it again. The commands share the toolbar’s history, which resets when the plugin or app restarts.
 
 Switching tools opens the toolbar in Reading view, even from the editor. Each pen keeps its own color. Toggle the eraser again to return to the previous pen in that pane. Switching pens while erasing selects the other pen.
 

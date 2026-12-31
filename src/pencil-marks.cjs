@@ -1182,7 +1182,7 @@ class SettingsTab extends PluginSettingTab {
   getSettingDefinitions() {
     return [
       ...optionRows.map(([key, name, desc]) => ({ name, desc, control: { type: 'toggle', key } })),
-      { name: tr('Pen hotkeys', '펜 단축키'), desc: tr('Search for Pencil Marks in Settings → Hotkeys to assign keys for switching tools and opening or closing the toolbar.', '설정 → 단축키에서 Pencil Marks를 검색하면 도구 전환과 도구 막대 열기·닫기에 원하는 키를 지정할 수 있습니다.') },
+      { name: tr('Pen hotkeys', '펜 단축키'), desc: tr('Search for Pencil Marks in Settings → Hotkeys to assign keys for undo, redo, switching tools and toggling the toolbar.', '설정 → 단축키에서 Pencil Marks를 검색하면 표시 실행 취소와 다시 실행, 도구 전환, 도구 막대 열기·닫기에 원하는 키를 지정할 수 있습니다.') },
       { name: tr('Back up your marks', '표시 백업'), desc: backupAdvice }
     ]
   }
@@ -1311,6 +1311,8 @@ module.exports = class PencilMarks extends ObsidianPlugin {
     this.addCommand({ id: 'toggle-marks', name: tr('Toggle pen tools', '펜 도구 열기 또는 닫기'), callback: () => this.open('toggle') })
     this.addCommand({ id: 'toggle-highlight-underline', name: tr('Switch between highlighter and underline', '형광펜과 밑줄 전환'), callback: () => this.open('switch-pen') })
     this.addCommand({ id: 'toggle-eraser', name: tr('Toggle eraser and previous tool', '지우개와 이전 도구 전환'), callback: () => this.open('eraser') })
+    this.addCommand({ id: 'undo-mark', name: tr('Undo last mark change', '마지막 표시 작업 실행 취소'), checkCallback: checking => this.historyCommand(checking, false) })
+    this.addCommand({ id: 'redo-mark', name: tr('Redo last mark change', '마지막 표시 작업 다시 실행'), checkCallback: checking => this.historyCommand(checking, true) })
     this.addCommand({ id: 'show-marks', name: tr('Show marked passages', '표시한 구절 모아 보기'), callback: () => this.open('list') })
     this.addCommand({ id:'write-previous', name:tr('Write previous marks to this note','이 노트에 예전 표시 저장'), callback:()=>this.open('migrate') })
     this.addRibbonIcon('pen-line', tr('Toggle pen tools', '펜 도구 열기 또는 닫기'), () => this.open('toggle'))
@@ -1386,6 +1388,18 @@ module.exports = class PencilMarks extends ObsidianPlugin {
   edit(path, id, update) {
     const marks = this.notes.get(path) || []
     return this.change(path, marks.map(m => m.id === id ? { ...m, ...update } : m))
+  }
+
+  // Keep editor undo independent. Checking command availability must not
+  // switch views, open the toolbar or change a note's history.
+  historyCommand(checking, redo) {
+    const view = this.app.workspace.getActiveViewOfType(MarkdownView)
+    const pane = this.panes.get(view)
+    if (!this.loaded || !pane?.valid || pane.stroke || this.writing) return false
+    const h = this.histories.get(pane.path)
+    if (!(redo ? h?.future.length : h?.past.length)) return false
+    if (!checking) void this.travel(pane.path, redo)
+    return true
   }
 
   travel(path, redo) {
