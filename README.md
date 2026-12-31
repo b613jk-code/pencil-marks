@@ -28,15 +28,19 @@ In Settings → Hotkeys, search for `Pencil Marks`. Select + next to a command a
 
 | Command | Mac example |
 | --- | --- |
-| Switch between highlighter and underline | Control + Shift + H |
+| Select underline | Control + Shift + U |
+| Select highlighter | Control + Shift + H |
+| Switch between highlighter and underline | Control + Shift + T |
 | Toggle eraser and previous tool | Control + Shift + E |
 | Toggle pen tools | Control + Shift + P |
 | Undo last mark change | Control + Shift + Z |
 | Redo last mark change | Control + Shift + Y |
 
-Undo and redo work on the active note in Reading view, even with the toolbar closed. For example, undo restores a mark you just erased. Redo erases it again. The commands share the toolbar’s history, which resets when the plugin or app restarts.
+Select either pen directly, even while erasing or with the toolbar closed. Pressing the same shortcut again keeps that pen selected. Existing shortcuts stay in place. If Control + Shift + H already switches pens, reassign that shortcut or choose another key for the highlighter.
 
 Switching tools opens the toolbar in Reading view, even from the editor. Each pen keeps its own color. Toggle the eraser again to return to the previous pen in that pane. Switching pens while erasing selects the other pen.
+
+Undo and redo work on the active note in Reading view, even with the toolbar closed. For example, undo restores a mark you just erased. Redo erases it again. The commands share the toolbar’s history, which resets when the plugin or app restarts.
 
 ## Bring previous marks into a note
 

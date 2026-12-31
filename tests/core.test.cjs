@@ -47,6 +47,8 @@ test('native hotkeys are user-assigned and the existing toolbar command keeps it
     const {commands} = await commandHost(load(lang))
     const names = [
       ['toggle-marks', '펜 도구 열기 또는 닫기', 'Toggle pen tools'],
+      ['select-underline', '밑줄 선택', 'Select underline'],
+      ['select-highlighter', '형광펜(하이라이트) 선택', 'Select highlighter'],
       ['toggle-highlight-underline', '형광펜과 밑줄 전환', 'Switch between highlighter and underline'],
       ['toggle-eraser', '지우개와 이전 도구 전환', 'Toggle eraser and previous tool'],
       ['undo-mark', '마지막 표시 작업 실행 취소', 'Undo last mark change'],
@@ -124,6 +126,52 @@ test('mark history shortcuts leave editor mode, pending strokes and writes alone
   view.file.path=path
   pane.closed=true
   blocked()
+})
+test('selecting a pen directly opens that pen from the editor, closed toolbar or eraser', async () => {
+  const {p, workspace, commands} = await commandHost(lib)
+  const run = id => commands.get(id).callback()
+  const view = {file: {path: 'First.md'}, getMode: () => 'preview'}
+  const leaf = view.leaf = {
+    view, getViewState: () => ({state: {mode:'source', file:view.file.path}}),
+    setViewState: async next => {
+      assert.deepEqual(next.state, {mode:'preview', file:view.file.path})
+      workspace.current = view
+    }
+  }
+  const pane = Object.assign(Object.create(lib.ReadingPane.prototype), {
+    plugin:p, tool:'highlight', lastPen:'highlight', active:false, updateToolbar() {}, schedule() {}
+  })
+  p.panes.set(view, pane)
+  const prefs = structuredClone(p.prefs)
+  for (const [id,tool] of [['select-underline','underline'], ['select-highlighter','highlight']]) {
+    workspace.current = {file:view.file, getMode: () => 'source', leaf}
+    await run(id)
+    assert.equal(workspace.current,view)
+    assert(pane.active && pane.tool === tool && pane.lastPen === tool)
+    await run('toggle-marks')
+    assert(!pane.active)
+    await run(id)
+    assert(pane.active && pane.tool === tool)
+    await run('toggle-eraser')
+    await run(id)
+    assert(pane.active && pane.tool === tool)
+    await run('toggle-eraser')
+    await run('toggle-eraser')
+    assert.equal(pane.tool,tool)
+    await run('toggle-highlight-underline')
+    assert.notEqual(pane.tool,tool)
+    await run('toggle-eraser')
+    await run(id)
+    assert.equal(pane.lastPen,tool)
+    const stroke = pane.stroke = {overlay: {remove() {assert.fail('repeated selection cancelled stroke')}}}
+    await run(id)
+    assert(pane.active && pane.tool === tool)
+    assert.equal(pane.stroke,stroke)
+    pane.stroke = null
+  }
+  assert.deepEqual(p.prefs,prefs)
+  assert.equal(p.notes.size,0)
+  assert.equal(p.histories.size,0)
 })
 test('pen commands enter Reading view, cancel unfinished strokes and remember the pen per pane', async () => {
   const {p, workspace, commands} = await commandHost(lib)

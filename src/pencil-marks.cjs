@@ -1309,6 +1309,8 @@ module.exports = class PencilMarks extends ObsidianPlugin {
     }, 100)
 
     this.addCommand({ id: 'toggle-marks', name: tr('Toggle pen tools', '펜 도구 열기 또는 닫기'), callback: () => this.open('toggle') })
+    this.addCommand({ id: 'select-underline', name: tr('Select underline', '밑줄 선택'), callback: () => this.open('underline') })
+    this.addCommand({ id: 'select-highlighter', name: tr('Select highlighter', '형광펜(하이라이트) 선택'), callback: () => this.open('highlight') })
     this.addCommand({ id: 'toggle-highlight-underline', name: tr('Switch between highlighter and underline', '형광펜과 밑줄 전환'), callback: () => this.open('switch-pen') })
     this.addCommand({ id: 'toggle-eraser', name: tr('Toggle eraser and previous tool', '지우개와 이전 도구 전환'), callback: () => this.open('eraser') })
     this.addCommand({ id: 'undo-mark', name: tr('Undo last mark change', '마지막 표시 작업 실행 취소'), checkCallback: checking => this.historyCommand(checking, false) })
@@ -1370,7 +1372,9 @@ module.exports = class PencilMarks extends ObsidianPlugin {
     if (!pane) { new Notice(tr('Open the pen tools in Reading view.', '읽기 보기에서 펜 도구를 열어 주세요.')); return }
     if (action === 'list') pane.list()
     else if (action === 'migrate') this.migrate(pane)
-    else if (action === 'switch-pen') pane.toggle(true, pane.lastPen === 'highlight' ? 'underline' : 'highlight')
+    else if (action === 'underline' || action === 'highlight') {
+      if (!pane.active || pane.tool !== action) pane.toggle(true, action)
+    } else if (action === 'switch-pen') pane.toggle(true, pane.lastPen === 'highlight' ? 'underline' : 'highlight')
     else if (action === 'eraser') pane.toggle(true, pane.tool === 'erase' ? pane.lastPen : 'erase')
     else pane.toggle(!pane.active)
   }

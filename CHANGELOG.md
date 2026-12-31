@@ -1,3 +1,11 @@
+# Pencil Marks 2.3.0
+
+Assign separate hotkeys to “Select underline” and “Select highlighter” in Settings → Hotkeys → Pencil Marks. Each shortcut selects its pen directly, even while erasing or with the toolbar closed. Press it again to keep the same pen and color. Both shortcuts start unassigned. The existing switch command and your hotkeys stay in place.
+
+## 한국어
+
+설정 → 단축키에서 Pencil Marks를 검색하면 ‘밑줄 선택’과 ‘형광펜(하이라이트) 선택’에 각각 원하는 키를 지정할 수 있습니다. 지우개를 쓰거나 도구 막대를 닫아 둔 상태에서도 원하는 펜을 바로 선택합니다. 같은 키를 다시 눌러도 펜과 색이 유지됩니다. 새 명령은 기본 단축키가 없으며, 기존 전환 명령과 단축키는 그대로 유지됩니다.
+
 # Pencil Marks 2.2.0
 
 Assign hotkeys to undo and redo changes to marks in Reading view. In Settings → Hotkeys, search for `Pencil Marks` and choose “Undo last mark change” or “Redo last mark change”. Both commands work on the active note even with the pen toolbar closed. They share the toolbar’s history of up to 50 actions per note for the current session. Both shortcuts start unassigned.

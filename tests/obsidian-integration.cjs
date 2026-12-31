@@ -10,9 +10,9 @@ module.exports=class Check extends Plugin{
   if(!/^\/private\/tmp\/pencil-test\.[a-zA-Z0-9]+\/TestVault$/.test(base))return
   const log=x=>fs.appendFileSync(base+"/../results.txt",JSON.stringify(x)+"\n")
   log("start test")
-  this.app.workspace.onLayoutReady(async()=>{
+  // Let Obsidian finish startup before exercising the reading renderer.
+  this.app.workspace.onLayoutReady(()=>setTimeout(async()=>{
    try{
-    await pause(800)
     const app=this.app,leaf=app.workspace.getLeaf()
     const words=['빨간색','주황색','노란색','초록색','파란색','보라색']
     const tones=['red','orange','yellow','green','blue','purple']
@@ -73,13 +73,20 @@ module.exports=class Check extends Plugin{
       assert.equal(pane.bar.hidden,!active)
       assert.equal(pane.tools[tool].getAttribute('aria-pressed'),'true')
     }
-    await command('toggle-highlight-underline','underline')
+    await command('select-underline','underline')
+    await command('select-underline','underline')
     pane.swatches.sky.click()
     await command('toggle-eraser','erase')
-    await command('toggle-eraser','underline')
-    assert.equal(pane.swatches.sky.getAttribute('aria-pressed'),'true')
-    pane.tools.highlight.click()
+    await command('select-highlighter','highlight')
+    await command('select-highlighter','highlight')
     pane.swatches.mint.click()
+    await command('toggle-marks','highlight',false)
+    await command('select-highlighter','highlight')
+    await command('select-underline','underline')
+    assert.equal(pane.swatches.sky.getAttribute('aria-pressed'),'true')
+    await command('toggle-eraser','erase')
+    await command('toggle-eraser','underline')
+    await command('select-highlighter','highlight')
     await command('toggle-eraser','erase')
     await command('toggle-highlight-underline','underline')
     assert.equal(pane.swatches.sky.getAttribute('aria-pressed'),'true')
@@ -244,6 +251,6 @@ module.exports=class Check extends Plugin{
     log('wikilinks, alias boundaries, overlap, eraser, undo, navigation and exact restoration passed')
     log('PASS')
    }catch(e){log(e.stack);log('FAIL')}
-  })
+  },800))
  }
 }
