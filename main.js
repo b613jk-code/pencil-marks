@@ -103,6 +103,7 @@ const anchor = (sec, start, end, src) => {
   const size = sec.endLine - line + 1
   return {
     line, size, first: fingerprint(src.lines[line] || ''), block: blockKey(src, line, size),
+    ...(sec.links?.some(l => l.object) ? { includesObjects:true } : {}),
     at: start, quote: sec.text.slice(start, end),
     left: sec.text.slice(Math.max(0, start - 32), start), right: sec.text.slice(end, end + 32)
   }
@@ -206,16 +207,24 @@ const wordAt = (s, offset) => {
   return null
 }
 
-const selection = (sections, a, b, snap) => {
+const selection = (sections, a, b, snap, wholeLinks = true) => {
   if (a.index > b.index || (a.index === b.index && a.start > b.start)) [a, b] = [b, a]
   const parts = []
   for (let i = a.index; i <= b.index; i++) {
     const sec = sections[i]
     let start = i === a.index ? a.start : 0
     let end = i === b.index ? b.end : sec.text.length
-    if (snap) {
-      if (i === a.index) start = wordAt(sec.text, start)?.[0] ?? start
-      if (i === b.index) end = wordAt(sec.text, end - 1)?.[1] ?? end
+    // Treat each displayed link as one unit. Keep the preview, excerpt and
+    // saved Markdown in sync, including strokes that begin inside an alias.
+    const links = wholeLinks ? sec.links : null
+    const first = links?.find(l => l.start <= start && start < l.end)
+    const last = links?.find(l => l.start < end && end <= l.end)
+    if (i === a.index) start = first?.start ?? (snap ? wordAt(sec.text, start)?.[0] : null) ?? start
+    if (i === b.index) end = last?.end ?? (snap ? wordAt(sec.text, end - 1)?.[1] : null) ?? end
+    // Word snapping can itself reach into a link with no surrounding spaces.
+    if (links) for (const link of links) {
+      if (link.start < start && start < link.end) start = link.start
+      if (link.start < end && end < link.end) end = link.end
     }
     while (start < end && /\s/u.test(sec.text[start])) start++
     while (start < end && /\s/u.test(sec.text[end - 1])) end--
@@ -227,22 +236,48 @@ const selection = (sections, a, b, snap) => {
 const sectionText = (el, info) => {
   const walker = el.ownerDocument.createTreeWalker(el, 5) // SHOW_ELEMENT | SHOW_TEXT
   const runs = []
+  const anchors = new Map()
   let text = '', node, lineBreak = false
+  const append = (value, object) => {
+    if (lineBreak && text && !text.endsWith('\n') && !value.startsWith('\n')) text += '\n'
+    lineBreak = false
+    const start = text.length
+    text += value
+    runs.push({ node, start, end:text.length, object })
+    return start
+  }
   while ((node = walker.nextNode())) {
     if (node.nodeType === 1) {
+      // A reference belongs to this note. Its children, including the text
+      // of an embedded file, must never become editable source ranges.
+      if (node.matches('.internal-embed[src],sup.footnote-ref') && !node.parentElement.closest(SKIP)) {
+        const object = node.matches('sup') ? 'footnote' : 'embed'
+        const target = node.getAttribute('src')
+        const value = object === 'embed' ? '![[' + target + ']]' : node.textContent
+        if (value) {
+          const start = append(value, object)
+          anchors.set(node, { start, end:text.length, target, object })
+        }
+      }
       // Some renderers use a bare BR with no whitespace text node. Keep
       // word snapping and exported quotes from joining the adjacent words.
       if (/^(BR|P|LI|TD|TH|H[1-6])$/.test(node.tagName) && !node.closest(SKIP)) lineBreak = true
       continue
     }
     if (!node.length || node.parentElement.closest(SKIP)) continue
-    if (lineBreak && text && !text.endsWith('\n') && !node.data.startsWith('\n')) text += '\n'
-    lineBreak = false
-    const start = text.length
-    text += node.data
-    runs.push({ node, start, end: text.length })
+    const start = append(node.data)
+    const link = node.parentElement.closest('a[href], a.internal-link, a.external-link')
+    if (link) {
+      const span = anchors.get(link)
+      if (span) span.end = text.length
+      else anchors.set(link, { start, end: text.length, target: link.getAttribute('data-href') })
+    } else if (node.data.includes('://')) {
+      for (const m of node.data.matchAll(/zotero:\/\/[^\s<>]+/gi)) {
+        anchors.set(m, { start:start+m.index, end:start+m.index+m[0].length })
+      }
+    }
   }
-  return { el, text, runs, line: info.lineStart, endLine: info.lineEnd }
+  return { el, text, runs, links: [...anchors.values()], line: info.lineStart, endLine: info.lineEnd }
 }
 
 const rangeFor = (node, start, end) => {
@@ -253,6 +288,7 @@ const rangeFor = (node, start, end) => {
 }
 
 const rectangles = (node, start, end) => {
+  if (node.nodeType === 1) return Array.from(node.getClientRects()).filter(r => r.width && r.height)
   return Array.from(rangeFor(node, start, end).getClientRects()).filter(r => r.width > 0 && r.height > 0)
 }
 
@@ -262,7 +298,7 @@ const measure = (sections, bounds) => {
     const box = sec.el.getBoundingClientRect()
     if (box.bottom < bounds.top || box.top > bounds.bottom || !box.height) return
     for (const run of sec.runs) {
-      if (!run.node.data.trim() || run.node.parentElement.closest('.is-collapsed > .callout-content')) continue
+      if ((!run.object && !run.node.data.trim()) || run.node.parentElement.closest('.is-collapsed > .callout-content')) continue
       for (const r of rectangles(run.node, 0, run.node.length)) {
         if (r.bottom >= bounds.top && r.top <= bounds.bottom) targets.push({ r, run, index })
       }
@@ -282,6 +318,11 @@ const hit = (targets, point, underline, initial) => {
   const { x, y } = point
   let best = Infinity, found
   for (const target of targets) {
+    const box = target.r
+    if (target.run.object && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) {
+      found = target
+      break
+    }
     const { dx, dy, score } = distance(target.r, x, y, underline)
     if (Math.abs(dy) > Math.max(14, target.r.height * (initial ? 0.94 : 1.24))) continue
     if (initial && dx > 28) continue
@@ -289,6 +330,7 @@ const hit = (targets, point, underline, initial) => {
   }
   if (!found) return null
   const { run, index, r } = found
+  if (run.object) return { index, start:run.start, end:run.end, height:Math.min(r.height,24) }
   // Range geometry also works with -webkit-user-select:none, where caret APIs
   // on iPadOS may return a boundary outside the text being touched.
   const offsets = run.edges || (run.edges = glyphEdges(run.node.data))
@@ -310,6 +352,7 @@ const hit = (targets, point, underline, initial) => {
 }
 
 const clearSpans = (root) => {
+  for (const el of root.querySelectorAll('[data-pm-object-ids]')) delete el.dataset.pmObjectIds
   const parents = new Set()
   for (const el of root.querySelectorAll('span.pm-ink[data-pm-ids]')) {
     parents.add(el.parentNode)
@@ -320,8 +363,23 @@ const clearSpans = (root) => {
 
 const matches = (sec, items, src) => {
   const spans = []
+  const objects = sec.links?.filter(l => l.object) || []
+  let legacy
   for (const { mark, part } of items) {
     const same = blockKey(src, sec.line, part.size) === part.block
+    // Earlier versions excluded footnote numbers and embeds from offsets.
+    if (objects.length && !part.includesObjects) {
+      legacy ??= objects.reduceRight((s,l) => s.slice(0,l.start) + s.slice(l.end),sec.text)
+      let start = resolve(legacy,part,same)
+      if (start < 0) continue
+      let end = start + part.quote.length
+      for (const l of objects) {
+        if (start >= l.start) start += l.end-l.start
+        if (end > l.start) end += l.end-l.start
+      }
+      spans.push({mark,start,end})
+      continue
+    }
     const start = resolve(sec.text, part, same)
     if (start >= 0) spans.push({ mark, start, end: start + part.quote.length })
   }
@@ -335,6 +393,10 @@ const paint = (sec, spans) => {
   for (const run of sec.runs) {
     const used = spans.filter(s => s.start < run.end && s.end > run.start)
     if (!used.length) continue
+    if (run.object) {
+      run.node.dataset.pmObjectIds = used.map(s=>s.mark.id).join(' ')
+      continue
+    }
     const cuts = new Set([run.start, run.end])
     for (const s of used) {
       cuts.add(Math.max(s.start, run.start))
@@ -361,6 +423,7 @@ const paint = (sec, spans) => {
 // The Markdown file owns the visible formatting. Plugin data holds comments,
 // previous selections and exact positions of the delimiters we can undo.
 const DOTS = { rose: '🔴', orange: '🟠', sun: '🟡', mint: '🟢', sky: '🔵', iris: '🟣' }
+const TONES = { rose:'red', orange:'orange', sun:'yellow', mint:'green', sky:'blue', iris:'purple' }
 const STROKES = { rose: '#e44956', orange: '#eb8424', sun: '#dfad00', mint: '#19a46d', sky: '#358be3', iris: '#975dee' }
 const unsafe = () => { throw Error('Uncertain Markdown selection') }
 const splitSource = text => text.split(/(\r?\n)/)
@@ -388,20 +451,29 @@ const fragments = items => {
   const result = []
   for (let i = 1; i < cuts.length; i++) {
     const a = cuts[i-1], b = cuts[i]
-    let high, under, quote
+    let high, under, quote, wrapper
     for (const { mark, range: r } of items) {
       if (r.at > a || r.at + r.quote.length < b) continue
       const piece = r.quote.slice(a-r.at,b-r.at)
       if (quote != null && quote !== piece) unsafe()
       quote = piece
+      if (r.wrapper) wrapper = r.wrapper
       if (mark.tool === 'highlight') high = mark.color
       else under = mark.color
     }
     if (!quote?.trim()) continue
     const raw = quote.trim()
     let value = raw
-    if (under) value = '<u style="text-decoration-color:' + STROKES[under] + '">' + value + '</u>'
-    if (high) value = '==' + DOTS[high] + value + '=='
+    const box = wrapper === 'embed' ? 'display:inline-block;max-width:100%;' : ''
+    if (under) {
+      const style = box ? box + 'text-decoration:none;border-bottom:2px solid ' : 'text-decoration-color:'
+      value = '<u style="' + style + STROKES[under] + '">' + value + '</u>'
+    }
+    // A URL's own "==" must not terminate the highlight delimiter. Store
+    // the wrapper choice with the range so earlier saves still decode exactly.
+    if (high) value = wrapper
+      ? '<mark data-highlight="' + TONES[high] + '"' + (box ? ' style="' + box + '"' : '') + '>' + value + '</mark>'
+      : '==' + DOTS[high] + value + '=='
     result.push({ at: a + quote.indexOf(raw), raw, value })
   }
   return result
@@ -475,11 +547,27 @@ const blockedLines = lines => {
   return locked
 }
 
+const leading = s => s.length - s.trimStart().length
+
+// Link names, references and destinations may contain nested or escaped pairs.
+const pairEnd = (s, start) => {
+  const open = s[start], close = open === '[' ? ']' : ')'
+  let depth = 1
+  for (let i = start+1; i < s.length; i++) {
+    if (s[i] === '\\') { i++; continue }
+    if (s[i] === open) depth++
+    if (s[i] === close && --depth === 0) return i + 1
+  }
+  return -1
+}
+
 // A small, conservative map from rendered text to Markdown. Structural
 // prefixes and delimiters stay in place, and whole links remain intact.
-const project = (src, first, size) => {
+const project = (src, first, size, sec) => {
   let text = ''
   const runs = []
+  const margin = sec ? leading(sec.text) : 0
+  const links = new Map(sec?.links?.map(l => [l.start - margin, l]))
   const emit = (line, at, raw, visible = raw, kind = 'text') => {
     if (!visible) return
     runs.push({ line, at, raw, kind, start:text.length, end:text.length + visible.length })
@@ -491,35 +579,96 @@ const project = (src, first, size) => {
     const prefix = s.match(/^ {0,3}(?:> *)*(?:(?:#{1,6}|[-+*]|\d+[.)])[ \t]+)?(?:\[[ xX-]\][ \t]+)?/)[0]
     if (text) text += '\n'
     let at = prefix.length
-    const tokens = /!?\[\[[^\]\n]+\]\]|!?\[[^[\]\n]*\]\([^()\n]*\)|\x60+[^\x60\n]*\x60+|==(?:🔴|🟠|🟡|🟢|🔵|🟣)?[^=\n]+==|<u(?:\s[^>]*)?>[^<]*<\/u>|<[^>\n]+>|\$[^$\n]+\$|%%.*?%%|(?:https?:\/\/|www\.)\S+|\\.|&(?:#\d+|#x[\da-f]+|\w+);|[*~_]+|[|=[\]<>#\x60^$]|%%/giu
+    const tokens = /!?\[\[[^\]\n]+\]\]|[!^]?\[|\x60+[^\x60\n]*\x60+|==(?:🔴|🟠|🟡|🟢|🔵|🟣)?[^=\n]+==|<u(?:\s[^>]*)?>[^<]*<\/u>|<[^>\n]+>|\$[^$\n]+\$|%%.*?%%|(?:(?:https?|zotero):\/\/|www\.)[^\s<>]+|\\.|&(?:#\d+|#x[\da-f]+|\w+);|[*~_]+|[|=\]<>#\x60^$]|%%/giu
     tokens.lastIndex = at
     let m
     while ((m = tokens.exec(s))) {
       emit(n, at, s.slice(at,m.index))
       const t = m[0]
       at = m.index+t.length
-      if (t.startsWith('[[')) emit(n,m.index,t,t.slice(2,-2).split('|').pop(),'link')
-      else if (t.startsWith('[') && t.includes('](')) emit(n,m.index,t,t.slice(1,t.indexOf('](')),'link')
-      else if (t.startsWith('==')) emit(n,m.index,t,t.slice(2,-2).replace(/^(?:🔴|🟠|🟡|🟢|🔵|🟣)/u,''),'protected')
+      const link = links.get(text.length - leading(text))
+      const shown = link && sec.text.slice(link.start,link.end)
+      if (t.startsWith('![[')) {
+        if (link?.object === 'embed') {
+          if (t.slice(3,-2).split('|')[0].trim() !== link.target) unsafe()
+          emit(n,m.index,t,shown,'link')
+        }
+      } else if (t.startsWith('[[')) {
+        const inner = t.slice(2,-2)
+        const pipe = inner.indexOf('|')
+        const target = (pipe < 0 ? inner : inner.slice(0,pipe)).trim()
+        const alias = pipe < 0 ? '' : inner.slice(pipe+1).trim()
+        // Obsidian displays [[note#heading]] as "note > heading". Use its
+        // own label only when both the target and position agree.
+        const label = link?.target === target ? shown
+          : alias || target.split('#').filter(Boolean).join(' > ')
+        emit(n,m.index,t,label,'link')
+      } else if (t === '[' || t === '![' || t === '^[') {
+        const close = pairEnd(s,at-1)
+        if (close < 0) { emit(n,m.index,t,t,'protected'); continue }
+        const label = s.slice(at,close-1)
+        if (t === '^[' || (t === '[' && label.startsWith('^') && s[close] !== '(')) {
+          at = tokens.lastIndex = close
+          if (link?.object === 'footnote') emit(n,m.index,s.slice(m.index,at),shown,'link')
+          else if (sec?.links) unsafe()
+          continue
+        }
+        const suffix = s[close]
+        const explicit = suffix === '(' || suffix === '['
+        if (!explicit && !link) { emit(n,m.index,t,t,'protected'); continue }
+        at = tokens.lastIndex = explicit ? pairEnd(s,close) : close
+        if (at < 0) unsafe()
+        if (t === '![' && link?.object !== 'embed') continue
+        // Only Obsidian can establish that [label][id] resolves in this note.
+        if (suffix !== '(' && !link) unsafe()
+        if (link?.object && t !== '![') unsafe()
+        // Plain labels must still match the rendered line. Formatted labels
+        // can include markup that only the renderer knows how to remove.
+        if (link && !link.object && /^[\p{L}\p{N} .-]+$/u.test(label) && shown !== label) unsafe()
+        emit(n,m.index,s.slice(m.index,at),shown ?? label,'link')
+      } else if (/^<a\s/i.test(t) && link && !link.object) {
+        const close = /<\/a\s*>/gi
+        close.lastIndex = at
+        const end = close.exec(s)
+        if (!end || /<a\s/i.test(s.slice(at,end.index))) unsafe()
+        at = tokens.lastIndex = close.lastIndex
+        emit(n,m.index,s.slice(m.index,at),shown,'link')
+      } else if (/^<https?:\/\/[^<>\s]+>$/i.test(t) || (/^<[^<>\s@]+@[^<>\s@]+>$/.test(t) && shown === t.slice(1,-1))) {
+        emit(n,m.index,t,t.slice(1,-1),'link')
+      } else if (/^(?:(?:https?|zotero):\/\/|www\.)/i.test(t)) {
+        // Let the rendered anchor delimit a bare URL, excluding punctuation.
+        if (shown && t.startsWith(shown)) {
+          at = tokens.lastIndex = m.index + shown.length
+          emit(n,m.index,shown,shown,'link')
+        } else emit(n,m.index,t,t,'protected')
+      } else if (t.startsWith('==')) emit(n,m.index,t,t.slice(2,-2).replace(/^(?:🔴|🟠|🟡|🟢|🔵|🟣)/u,''),'protected')
       else if (t.startsWith('<u') && t.endsWith('</u>')) emit(n,m.index,t,t.slice(t.indexOf('>')+1,-4),'protected')
       else if (/^[*~_]+$/.test(t)) { /* emphasis delimiters */ }
-      else if (/^(?:!\[|\x60|%%|\$[^$]+\$)/.test(t)) { /* not selectable */ }
+      else if (/^(?:\x60|%%|\$[^$]+\$)/.test(t)) { /* not selectable */ }
       else emit(n,m.index,t,t.startsWith('\\') ? t.slice(1) : t,'protected')
     }
     emit(n, at, s.slice(at))
   }
-  return { text, runs }
+  // Ignore equals signs inside verified link destinations only when
+  // checking surrounding manual highlights. Keep all offsets unchanged.
+  const guards = new Map()
+  for (const run of runs) {
+    if (run.kind !== 'link' || !run.raw.includes('=')) continue
+    const line = guards.get(run.line) ?? src.lines[run.line]
+    guards.set(run.line,line.slice(0,run.at) + run.raw.replace(/=/g,' ') + line.slice(run.at+run.raw.length))
+  }
+  return { text, runs, guards }
 }
 const bind = (src, mark, sections, locked) => {
   const ranges = []
   for (const [i, part] of mark.parts.entries()) {
     const line = locate(src,part)
     if (line < 0 || blockKey(src,line,part.size) !== part.block) unsafe()
-    const projected = project(src,line,part.size)
-    const visible = sections?.[i]?.sec.text
+    const sec = sections?.[i]?.sec
+    const projected = project(src,line,part.size,sec)
+    const visible = sec?.text
     // List and quote nodes can contribute a leading/trailing newline.
     // Only discount boundary whitespace, never internal words or punctuation.
-    const leading = s => s.length - s.trimStart().length
     if (visible != null && projected.text.trim() !== visible.trim()) unsafe()
     const extra = visible != null ? leading(visible)-leading(projected.text)
       : part.at === part.left.length ? leading(part.left)-leading(projected.text) : 0
@@ -539,10 +688,16 @@ const bind = (src, mark, sections, locked) => {
       if (!quote) continue
       const at = run.at + (lo-run.start) + selected.indexOf(quote)
       const original = src.lines[run.line]
-      if (original[at-1] === '=' || original[at+quote.length] === '=' ||
+      const guard = projected.guards.get(run.line) ?? original
+      if (guard[at-1] === '=' || guard[at+quote.length] === '=' ||
           /(?:^|\s)[#^][\p{L}\p{N}/_-]*$/u.test(original.slice(0,at)) ||
-          original.includes('%%') || original.includes('<!--') || original.includes('==') && /==[^=]*$/.test(original.slice(0,at)) && original.slice(0,at).split('==').length%2===0) unsafe()
-      ranges.push({line: run.line, at, quote, base:fingerprint(original)})
+          original.includes('%%') || original.includes('<!--') || guard.slice(0,at).split('==').length%2===0) unsafe()
+      const range = {line: run.line, at, quote, base:fingerprint(original)}
+      if (run.kind === 'link') {
+        if (quote.startsWith('![')) range.wrapper = 'embed'
+        else if (quote.includes('==') || quote.endsWith('=')) range.wrapper = 'html'
+      }
+      ranges.push(range)
     }
     if (ranges.length === before) unsafe()
   }
@@ -745,7 +900,8 @@ class ReadingPane {
   }
 
   begin(e, pointer, kind) {
-    if (e.target?.closest?.(SKIP)) return
+    const excluded = e.target?.closest?.(SKIP)
+    if (excluded && !excluded.matches('sup.footnote-ref,.internal-embed[src]')) return
     const blocks = this.blocks()
     if (!blocks.length) return
     const src = this.source(blocks[0].info.text)
@@ -816,7 +972,7 @@ class ReadingPane {
     if (s.key === key) return
     s.key = key
     const erasing = s.tool === 'erase'
-    s.parts = selection(s.sections, s.first, s.last, !erasing && (!s.moved || this.prefs.word))
+    s.parts = selection(s.sections, s.first, s.last, !erasing && (!s.moved || this.prefs.word), !erasing)
     let drawing = s.parts
     if (erasing) {
       s.remove = new Set()
@@ -974,8 +1130,8 @@ class ReadingPane {
     const line = this.src ? locate(this.src, mark.parts[0]) : mark.parts[0].line
     const reveal = () => {
       if (!this.valid) return true
-      const ink = Array.from(this.root.querySelectorAll('.pm-ink')).find(el =>
-        (el.dataset.pmIds || '').split(' ').includes(mark.id) && el.getClientRects().length)
+      const ink = Array.from(this.root.querySelectorAll('.pm-ink,[data-pm-object-ids]')).find(el =>
+        (el.dataset.pmIds || el.dataset.pmObjectIds || '').split(' ').includes(mark.id) && el.getClientRects().length)
       if (!ink) return false
       ink.scrollIntoView({ block: 'center', inline: 'nearest' })
       ink.classList.add('pm-found')
@@ -1318,7 +1474,7 @@ module.exports = class PencilMarks extends ObsidianPlugin {
     } catch (error) {
       console.error('Pencil Marks write stopped',error)
       new Notice(problem === 'mapping'
-        ? tr('Could not match this passage safely. Try plain text without links or existing formatting.', '표시 위치를 안전하게 찾지 못했습니다. 링크나 기존 서식을 피해서 선택해 주세요.')
+        ? tr('Could not match this passage safely. Try a shorter selection without existing formatting.', '표시 위치를 안전하게 찾지 못했습니다. 기존 서식을 피해 범위를 줄여 보세요.')
         : tr('Could not update this note. Check for other edits and reopen it.', '노트를 갱신하지 못했습니다. 다른 편집이나 동기화가 끝난 뒤 다시 열어 주세요.'),6500)
       return false
     } finally {

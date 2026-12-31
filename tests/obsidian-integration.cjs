@@ -18,7 +18,10 @@ module.exports=class Check extends Plugin{
     const tones=['red','orange','yellow','green','blue','purple']
     const colors=['rose','orange','sun','mint','sky','iris']
     const line=words.join(' ')+' 입니다.'
-    const raw=[line,'나침반 하나만 들고 숲길로 들어섰다.','다음 문장 [참고](https://example.org) 확인.','- 첫째 항목\n- 둘째 항목','마지막 문장입니다.'].join('\n\n')
+    const dest=await app.vault.create('PencilTest-'+Date.now()+'-target.md','# 제목\n\n도착')
+    const target=dest.basename+'#제목', wiki='[['+target+'|표시 이름]]'
+    const raw=[line,'나침반 하나만 들고 숲길로 들어섰다.','다음 문장 [참고](https://example.org) 확인.','- 첫째 항목\n- 둘째 항목','마지막 문장입니다.',
+      '출발 [[과학 철학]]과 '+wiki+'을 비교합니다.', '먼저 [[이론#근거]]를 읽으세요.'].join('\n\n')
     const file=await app.vault.create('PencilTest-'+Date.now()+'.md',raw)
     await leaf.openFile(file,{state:{mode:'preview'}})
     await pause(850)
@@ -39,7 +42,11 @@ module.exports=class Check extends Plugin{
       }
       throw Error('Not found '+s)
     }
-    const fire=(t,pt,kind='pen')=>pane.root.dispatchEvent(new PointerEvent('pointer'+t,{bubbles:true,cancelable:true,pointerType:kind,pointerId:17,isPrimary:true,...pt}))
+    const fire=(t,pt,kind='pen')=>{
+      const el=document.elementFromPoint(pt.clientX,pt.clientY)
+      const node=pane.root.contains(el)?el:pane.root
+      node.dispatchEvent(new PointerEvent('pointer'+t,{bubbles:true,cancelable:true,pointerType:kind,pointerId:17,isPrimary:true,...pt}))
+    }
     const sync=async label=>{
       await until(()=>!p.writing,label+' write')
       const body=await read()
@@ -183,6 +190,37 @@ module.exports=class Check extends Plugin{
     pane.undo.click()
     assert.equal(await sync('migration undo'),raw)
     log('legacy conversion and backup passed')
+    pane.tools.underline.click()
+    const first=await stroke('표시','출발','mouse')
+    assert(first.includes(wiki+'</u>을 비교합니다.'))
+    assert.equal(pane.marks.at(-1).parts[0].quote,'출발 과학 철학과 표시 이름')
+    assert.equal(pane.root.querySelectorAll('u a.internal-link').length,2)
+    pane.tools.highlight.click()
+    await stroke('이름')
+    const link=()=>pane.root.querySelector('mark u a.internal-link')
+    assert.equal(link()?.getAttribute('data-href'),target)
+    assert.equal(link()?.textContent,'표시 이름')
+    assert.equal(pane.marks.at(-1).parts[0].quote,'표시 이름')
+    pane.tools.erase.click()
+    assert.equal(await stroke('이름'),first)
+    pane.undo.click()
+    await sync('undo link erase')
+    assert.equal(link()?.getAttribute('data-href'),target)
+    pane.tools.underline.click()
+    assert((await stroke('철학','비교합니다')).includes('[[과학 철학]]</u>'))
+    assert((await stroke('먼저','읽으세요')).includes('[[이론#근거]]</u>'))
+    pane.toggle(false)
+    await pause(550)
+    link().click()
+    await until(()=>app.workspace.getActiveFile()?.path===dest.path,'open marked wikilink')
+    await leaf.openFile(file,{state:{mode:'preview'}})
+    await until(()=>p.panes.get(leaf.view)?.blocks().length,'return to marked note')
+    pane=p.panes.get(leaf.view)
+    await pause(450)
+    assert.equal(link()?.getAttribute('data-href'),target)
+    assert(await p.change(file.path,[]))
+    assert.equal(await sync('restore all links'),raw)
+    log('wikilinks, alias boundaries, overlap, eraser, undo, navigation and exact restoration passed')
     log('PASS')
    }catch(e){log(e.stack);log('FAIL')}
   })

@@ -12,7 +12,15 @@ In Settings → Community plugins, search for Pencil Marks, install it and enabl
 
 Open a Markdown note in Reading view and tap the pen. Use a stylus or mouse to tap a word or drag across passages. Finger marking is off by default so you can scroll. Use the marks list to change a color, add a comment or export a new note. Erasing and undoing also update the file. Undo history is limited to 50 actions per note in the current session.
 
-Highlighter strokes use [Obsidian highlight colors](https://obsidian.md/help/syntax#Highlight%20colors), for example `==🔵Reference==`. Underlines use `<u style="text-decoration-color:#358be3">Reference</u>`. Other viewers may show literal markup. Selections are split at line breaks and formatting boundaries. Unsupported or uncertain ranges, including partial links, complex formatting and changed source text, can be rejected. Manually authored highlights are edited in Obsidian.
+Highlighter strokes use [Obsidian highlight colors](https://obsidian.md/help/syntax#Highlight%20colors), for example `==🔵Reference==`. Embedded notes and addresses ending in `=` or containing `==` use the equivalent `<mark data-highlight="blue">…</mark>` to preserve their syntax. Underlines use `<u style="text-decoration-color:#358be3">Reference</u>`. Other viewers may show literal markup. Selections are split at line breaks and formatting boundaries. Complex formatting or changed source text can prevent a safe match. Edit manual highlights in Obsidian.
+
+## Mark text with links
+
+Drag across a link to include it in a passage. Starting or ending a stroke inside a link selects its whole label, even with word snapping off. For example, tapping “notes” in `[[Book|Reading notes]]` marks “Reading notes”. Close the pen tools to follow the link. Erasing the mark preserves the original link and alias.
+
+- Strokes include reference links, labels with emphasis or nested brackets, HTML links and addresses such as `<person@example.org>`.
+- Mark the visible number for `[^1]` or `^[inline note]`, or the whole embedded area for `![[Note]]`. The footnote text and the original embedded file stay unchanged.
+- A bare `zotero://…` address stays plain text. Use `[Paper](zotero://…)` for a clickable link.
 
 ## Assign hotkeys
 

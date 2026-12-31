@@ -109,6 +109,23 @@ test('Korean, English, apostrophes, digits and punctuation', () => {
   assert.deepEqual(lib.wordAt('제3장', 1), [0,3])
   assert.equal(lib.wordAt(text, 3), null)
 })
+test('touching part of a link selects its full label but not a Korean suffix', () => {
+  const text = '먼저 과학 철학에서 본다'
+  const start = text.indexOf('과학'), end = text.indexOf('에서')
+  const sec = {text, links: [{start, end}]}
+  const hit = offset => ({index: 0, start: offset, end: offset+1})
+  const read = (a, b, snap, wholeLinks) => {
+    const [part] = lib.selection([sec], hit(a), hit(b), snap, wholeLinks)
+    return text.slice(part.start, part.end)
+  }
+  for (const snap of [true, false]) {
+    assert.equal(read(start+1, start+1, snap), '과학 철학')
+    assert.equal(read(start+1, 0, snap), '먼저 과학 철학')
+    assert.equal(read(end-1, text.length-1, snap), '과학 철학에서 본다')
+  }
+  assert.equal(read(0,1,true),'먼저')
+  assert.equal(read(start, start, false, false),'과')
+})
 test('selection respects decomposed Hangul and emoji', () => {
   const glyphs = ['한','👩🏽‍💻','가','e\u0301']
   const s = glyphs.join('')

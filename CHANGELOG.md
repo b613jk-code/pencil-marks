@@ -1,3 +1,23 @@
+# Pencil Marks 2.1.2
+
+You can now underline or highlight a sentence that contains links. Start or end a stroke inside a link to mark its whole label. For example, tapping “notes” in `[[Book|Reading notes]]` marks “Reading notes” and keeps the destination intact. Close the pen tools to follow the link.
+
+- Keeps aliases, headings, block references, PDF pages and web addresses intact, including URLs ending in `==`.
+- Supports reference links, formatted labels, nested brackets, HTML links and email addresses in angle brackets. Bare Zotero addresses stay plain text.
+- Marks a footnote number or an embedded note as a unit. The footnote text and the original embedded file stay unchanged.
+
+Requires Obsidian 1.14.4 or later. If upgrading from 1.x, back up your notes and `.obsidian/plugins/pencil-marks/data.json` first.
+
+## 한국어
+
+링크가 있는 문장에도 밑줄을 긋고 형광펜을 칠할 수 있습니다. 링크 중간에서 펜을 대거나 떼면 이름 전체가 표시됩니다. 예를 들어 `[[독서 노트|과학 철학]]을 읽었다`에서 ‘철학’을 찍으면 ‘과학 철학’만 표시됩니다. 펜 도구를 닫으면 링크를 눌러 원래 노트로 이동할 수 있습니다.
+
+- 내부 링크의 별칭과 제목·블록·PDF 페이지로 연결되는 주소를 유지합니다. `==`로 끝나는 웹 주소도 잘리지 않습니다.
+- 참조형 링크, 강조 서식이나 대괄호가 들어간 링크 이름, HTML 링크, 꺾쇠로 감싼 이메일 주소도 표시할 수 있습니다. 주소만 적은 `zotero://…`는 일반 텍스트로 유지됩니다.
+- 일반 각주와 인라인 각주는 본문의 번호에, 노트 임베드는 불러온 영역 전체에 표시됩니다. 각주 내용과 불러온 노트의 원문은 그대로입니다.
+
+Obsidian 1.14.4 이상에서 사용할 수 있습니다. 1.x에서 업데이트한다면 노트와 `.obsidian/plugins/pencil-marks/data.json`을 먼저 백업하세요.
+
 # Pencil Marks 2.1.0
 
 Assign hotkeys in Settings → Hotkeys to switch between highlighter and underline or toggle the eraser and return to the previous pen. Each pen keeps its color. The existing toolbar command keeps its shortcut. No keys are assigned by default.

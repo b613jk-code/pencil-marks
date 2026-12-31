@@ -10,6 +10,30 @@ async function verify() {
   sample.innerHTML = '<p>첫째<br>둘째 <a>링크</a>까지</p><p>셋째</p>'
   const block = sectionText(sample,{lineStart:0,lineEnd:2})
   assert(block.text==='첫째\n둘째 링크까지\n셋째','hard break and links')
+  sample.innerHTML = '<p>앞 <a class="internal-link" data-href="문서#절">표시 <span>이름</span></a>까지</p>'
+  const linked = sectionText(sample,{lineStart:0,lineEnd:0})
+  const [span] = selection([linked],{index:0,start:0,end:1},{index:0,start:2,end:3},false)
+  assert(linked.links.length===1 && linked.text.slice(span.start,span.end)==='앞 표시 이름','whole linked alias')
+  const wiki='앞 [[문서#절|표시 이름]]까지'
+  const item={id:'wiki',tool:'underline',color:'sky',inline:[],parts:[anchor(linked,span.start,span.end,sourceIndex(wiki))]}
+  const wikiSave=rewrite(wiki,[],[item],[span])
+  assert(wikiSave.value.includes('>[[문서#절|표시 이름]]</u>까지') && rewrite(wikiSave.value,wikiSave.marks,[]).value===wiki,'link markup and erase')
+  sample.innerHTML = '<p>앞<sup class="footnote-ref"><a href="#fn-1">1</a></sup><span class="internal-embed" src="대상"><span>다른 노트 본문</span></span>뒤</p>'
+  const refs = sectionText(sample,{lineStart:0,lineEnd:0})
+  const refSource = '앞[^1]![[대상]]뒤'
+  const refIndex = sourceIndex(refSource)
+  assert(refs.text==='앞1![[대상]]뒤' && refs.links.length===2,'exclude content of referenced notes')
+  const oldPart = anchor({...refs,text:'앞뒤',links:[]},1,2,refIndex)
+  const oldRange = matches(refs,[{mark:item,part:oldPart}],refIndex)[0]
+  assert(refs.text.slice(oldRange.start,oldRange.end)==='뒤','old offsets after references')
+  const refMark = {...item,parts:[anchor(refs,0,refs.text.length,refIndex)]}
+  const savedRefs = rewrite(refSource,[],[refMark],[{sec:refs}])
+  assert(rewrite(savedRefs.value,savedRefs.marks,[]).value===refSource,'restore references')
+  const child = sample.querySelector('.internal-embed span')
+  paint(refs,matches(refs,[{mark:refMark,part:refMark.parts[0]}],refIndex))
+  assert(sample.querySelectorAll('[data-pm-object-ids]').length===2 && child.firstChild.nodeType===3,'references are atomic')
+  clearSpans(sample)
+  assert(!sample.querySelector('[data-pm-object-ids]') && child===sample.querySelector('.internal-embed span'),'preserve embed child')
   const path = 'Sample.md'
   const p = new module.exports()
   let body=text

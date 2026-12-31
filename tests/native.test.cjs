@@ -38,7 +38,100 @@ test('Markdown links, lists, headings, quotes and newlines survive exactly',()=>
  assert.equal(s.value,'---\r\ntitle: a\r\n---\n# ==🔵주제==\r\n\r\n- ==🟡A== **==🟡B==** ==🟡[연결](https://example.org)==\r\n- ==🟡[[책|참고]]== ==🟡로== 이동\n\n> <u style="text-decoration-color:#e44956">내용</u>')
  assert.equal(rewrite(s.value,s.marks,[]).value,raw)
 })
-test('protected text, partial links and stale selections cannot be changed',()=>{
+test('links remain whole through underlining, highlighting, recoloring and erasing',()=>{
+ for (const [link,label] of [
+   ['[[과학 철학]]','과학 철학'], ['[[폴더/원문#^p1|다른 이름]]','다른 이름'],
+   ['[[노트#제목]]','노트 > 제목'], ['[[#제목]]','제목'],
+   ['[[논문.pdf#page=3]]','논문.pdf > page=3'],
+   ['[논문](https://example.org/a_(b(c))?x=1&y=2)','논문'],
+   ['<https://example.org/a_(b)>','https://example.org/a_(b)']
+ ]) {
+   const text='앞 '+label+'에서 뒤'
+   const raw='앞 '+link+'에서 뒤'
+   const one=rewrite(raw,[],[stroke(raw,text,'sky','underline')])
+   const wrapped='<u style="text-decoration-color:#358be3">'+link+'</u>'
+   assert(one.value.includes(wrapped))
+   const two=rewrite(one.value,one.marks,[...one.marks,stroke(raw,label,'sun','highlight')])
+   assert(two.value.includes('==🟡'+wrapped+'=='))
+   const redo=rewrite(two.value,two.marks,[{...two.marks[1],color:'iris'}])
+   assert.equal(redo.value,'앞 ==🟣'+link+'==에서 뒤')
+   assert.equal(rewrite(redo.value,redo.marks,[]).value,raw)
+ }
+})
+test('only the selected occurrence is marked, preserving surrounding links and footnotes',()=>{
+ const raw='[[A|같은 이름]]과 [[B|같은 이름]][^1] 확인'
+ const saved=rewrite(raw,[],[stroke(raw,'같은 이름','sun','highlight',0,1,1)])
+ assert.equal(saved.value,'[[A|같은 이름]]과 ==🟡[[B|같은 이름]]==[^1] 확인')
+ assert.equal(rewrite(saved.value,saved.marks,[]).value,raw)
+ assert.throws(()=>rewrite(saved.value.replace('B|','C|'),saved.marks,[]))
+})
+test('bare URL boundaries come from the renderer and exclude sentence punctuation',()=>{
+ const url='https://example.org/a_(b)?x=1'
+ const text='앞 '+url+'.'
+ const sec={text,line:0,endLine:0,links:[{start:2,end:2+url.length,target:null}]}
+ const m={id:'url',tool:'highlight',color:'sky',inline:[],parts:[anchor(sec,2,2+url.length,sourceIndex(text))]}
+ const saved=rewrite(text,[],[m],[{sec}])
+ assert.equal(saved.value,'앞 ==🔵'+url+'==.')
+ assert.equal(rewrite(saved.value,saved.marks,[]).value,text)
+ assert.throws(()=>rewrite(text,[],[m],[{sec:{...sec,links:[]}}]))
+})
+function renderedLink(raw,label,extra={}) {
+ const text='시작 '+label+' 끝'
+ const source='시작 '+raw+' 끝'
+ const sec={text,line:0,endLine:0,links:[{start:3,end:3+label.length,...extra}]}
+ const mark=tool=>({id:String(++seq),tool,color:'sky',inline:[],memo:'본문',parts:[
+   anchor(sec,0,text.length,sourceIndex(source))
+ ]})
+ return {sec,source,mark}
+}
+test('rendered references, nested labels and objects survive both layers and a reload',()=>{
+ for(const [raw,label,extra] of [
+   ['<person@example.org>','person@example.org'],
+   ['[연구][id]','연구'],['[연구][]','연구'],['[연구]','연구'],
+   ['[제목 **강조**](https://example.org)','제목 강조'],
+   ['[연구 [1]](https://example.org/)','연구 [1]'],
+   ['<a href="https://example.org/">예시</a>','예시'],
+   ['zotero://open-pdf/library/items/ABC?page=4','zotero://open-pdf/library/items/ABC?page=4'],
+   ['[^a]','1',{object:'footnote'}],['^[내용 [참고](https://example.org)]','2',{object:'footnote'}],
+   ['![[자료]]','![[자료]]',{object:'embed',target:'자료'}]
+ ]) {
+   const {source,sec,mark}=renderedLink(raw,label,extra)
+   const one=rewrite(source,[],[mark('underline')],[{sec}])
+   assert(one.value.includes('>'+raw+'</u>'),raw)
+   const both=rewrite(one.value,one.marks,[...one.marks,mark('highlight')],[{sec}])
+   assert.equal(both.marks[1].inline[1].quote,raw)
+   const saved=readData(JSON.parse(JSON.stringify({version:2,format:'native',notes:[['a',both.marks]]}))).notes.get('a')
+   const undo=rewrite(both.value,saved,[saved[0]])
+   assert.equal(undo.value,one.value)
+   assert.equal(rewrite(undo.value,undo.marks,[]).value,source)
+ }
+})
+test('URL padding stays in the address, not in the surrounding highlight delimiter',()=>{
+ for(const tail of ['=','==','==&page=4']){
+   const url='https://example.org/p?id=YWJjZA'+tail
+   const {sec,source,mark}=renderedLink(url,url)
+   const save=rewrite(source,[],[mark('highlight')],[{sec}])
+   assert.equal(save.value,'==🔵시작== <mark data-highlight="blue">'+url+'</mark> ==🔵끝==')
+   const recolored=rewrite(save.value,save.marks,[{...save.marks[0],color:'rose'}])
+   assert(recolored.value.includes('<mark data-highlight="red">'+url+'</mark>'))
+   assert.equal(rewrite(recolored.value,recolored.marks,[]).value,source)
+   assert.throws(()=>rewrite(save.value.replace('YWJjZA','different'),save.marks,[]))
+ }
+})
+test('unmatched references, broken markup and different embed targets fail closed',()=>{
+ for (const [raw,label,extra] of [
+   ['[연구][id]','연구'],['[^note]','3'],['^[주석]','2'],
+   ['![[문서]]','![[다른 문서]]',{object:'embed',target:'다른 문서'}],
+   ['[현재 문서][id]','이전 문서',{}],
+   ['[제목 [1]](https://example.org','제목 [1]',{}],
+   ['<a href="https://example.org/">닫힘 없음','닫힘 없음',{}]
+ ]) {
+   const {sec,source,mark}=renderedLink(raw,label,extra)
+   if(!extra)sec.links=[]
+   assert.throws(()=>rewrite(source,[],[mark('underline')],[{sec}]),raw)
+ }
+})
+test('protected text, unsnapped partial links and stale selections cannot be changed',()=>{
  for (const [value,q,n] of [['---\ntitle: hello\n---','hello',1],['~~~\ncode\n~~~','code',1],['[[note|문장 하나]]','문장',0],['==🔵기존==','기존',0],['<u>이미</u>','이미',0],['#태그','태그',0]]) {
   assert.throws(()=>rewrite(value,[],[stroke(value,q,'sun','highlight',n)]))
  }
